@@ -1,0 +1,163 @@
+// app.js：畫面（首頁 → 科目 → 遊戲 → 成績）和換頁。
+// 網址的 # 後面決定現在在哪一頁：
+//   #/                    首頁（選科目）
+//   #/s/math              數學的三個遊戲
+//   #/g/math-calc/low     玩「算術快手」低年級
+(() => {
+'use strict';
+const Kid = window.Kid;
+const { el } = Kid;
+const app = document.getElementById('app');
+const crumb = document.getElementById('crumb');
+let session = 0;          // 每換一頁就加一：上一頁還在倒數的計時器就不會亂動新的畫面
+
+const subjectOf = (id) => Kid.SUBJECTS.find((s) => s.id === id);
+const starText = (n, max = 3) => '★'.repeat(n) + '☆'.repeat(max - n);
+
+function frame(subjectId, crumbs, ...children) {
+  session += 1;
+  Kid.hush();
+  document.body.dataset.subject = subjectId || '';
+  crumb.replaceChildren(...crumbs.flatMap((c, i) => [
+    i ? el('span', { class: 'sep', text: '›' }) : null,
+    c.href ? el('a', { href: c.href, text: c.text }) : el('span', { text: c.text }),
+  ]).filter(Boolean));
+  document.getElementById('stars-total').textContent = `⭐ ${Kid.progress.total()}`;
+  app.replaceChildren(...children);
+  window.scrollTo(0, 0);
+}
+
+// ---------------------------------------------------------------- 首頁
+function home() {
+  const max = Kid.games.length * 9;
+  frame('', [{ text: '國英數遊樂園' }],
+    el('section', { class: 'hero' },
+      el('h1', { text: '今天想玩哪一科？' }),
+      el('p', { text: `國英數各有 3 個遊戲，分低、中、高年級；體育用身體玩，分運動強度。已經拿到 ${Kid.progress.total()} / ${max} 顆星星！` })),
+    el('div', { class: 'subjects' }, ...Kid.SUBJECTS.map((s) => {
+      const games = Kid.games.filter((g) => g.subject === s.id);
+      const stars = games.reduce((sum, g) => sum + Kid.levelsOf(s.id).reduce((a, l) => a + Kid.progress.get(g.id, l.id), 0), 0);
+      return el('a', { class: 'subject-card', href: `#/s/${s.id}`, 'data-subject': s.id },
+        el('div', { class: 'icon', text: s.icon }),
+        el('h2', { text: s.name }),
+        el('p', { text: s.tag }),
+        el('div', { class: 'mini', text: games.map((g) => g.icon).join(' ') }),
+        el('div', { class: 'got', text: `⭐ ${stars} / ${games.length * 9}` }));
+    })));
+}
+
+// ---------------------------------------------------------------- 科目：三個遊戲，各有三個年級
+function subject(id) {
+  const s = subjectOf(id);
+  if (!s) return home();
+  frame(s.id, [{ text: '首頁', href: '#/' }, { text: `${s.icon} ${s.name}` }],
+    el('section', { class: 'hero small' }, el('h1', { text: `${s.icon} ${s.name}` }), el('p', { text: s.pickText || '選一個遊戲，再選你的年級' }),
+      s.body ? el('p', { class: 'body-note', text: '📷 體育遊戲要用攝影機：先在 yolo-game-kit 按 F5 啟動辨識服務。' }) : null),
+    el('div', { class: 'game-list' }, ...Kid.games.filter((g) => g.subject === s.id).map((g) =>
+      el('article', { class: 'game-card' },
+        el('div', { class: 'icon', text: g.icon }),
+        el('h2', { text: g.title }),
+        el('p', { text: g.desc }),
+        el('div', { class: 'levels' }, ...Kid.levelsOf(s.id).map((l) =>
+          el('a', { class: 'level', href: `#/g/${g.id}/${l.id}`, title: g.levels[l.id].about },
+            el('b', { text: `${l.icon} ${l.name}` }),
+            el('small', { text: g.levels[l.id].about }),
+            el('span', { class: 'stars', text: starText(Kid.progress.get(g.id, l.id)) }))))))));
+}
+
+// ---------------------------------------------------------------- 玩
+function play(gameId, levelId) {
+  const g = Kid.games.find((x) => x.id === gameId);
+  const level = g && Kid.levelsOf(g.subject).find((l) => l.id === levelId);
+  if (!g || !level || !g.levels[levelId]) return home();
+  const s = subjectOf(g.subject);
+
+  const bar = el('i');
+  const count = el('span', { class: 'count' });
+  const host = el('div', { class: 'play' });
+  frame(s.id, [{ text: '首頁', href: '#/' }, { text: `${s.icon} ${s.name}`, href: `#/s/${s.id}` }, { text: g.title }],
+    el('div', { class: 'play-head' },
+      el('span', { class: 'chip', text: `${level.icon} ${level.name}` }),
+      el('div', { class: 'progress' }, bar),
+      count),
+    host);
+
+  const mine = session;
+  const alive = () => mine === session;
+  Kid.engines[g.engine](host, g.levels[levelId].build(), {
+    progress(done, total, text) {
+      if (!alive()) return;
+      bar.style.width = `${(done / total) * 100}%`;
+      count.textContent = text || `第 ${Math.min(done + 1, total)} / ${total} 題`;
+    },
+    later(fn, ms) { setTimeout(() => { if (alive()) fn(); }, ms); },
+    finish(result) { if (alive()) showResult(g, level, result); },
+  });
+}
+
+// ---------------------------------------------------------------- 成績
+function showResult(g, level, r) {
+  const s = subjectOf(g.subject);
+  const ratio = r.total ? r.correct / r.total : 0;
+  const stars = r.stars || (ratio >= 0.9 ? 3 : ratio >= 0.6 ? 2 : 1);
+  const best = Kid.progress.save(g.id, level.id, stars);
+  const levels = Kid.levelsOf(g.subject);
+  const next = levels[levels.indexOf(level) + 1];
+  const cheer = ['', '完成了！再練習一次會更厲害', '很不錯！差一點就三顆星', '太厲害了！全部難不倒你'][stars];
+  Kid.sound.play('win');
+
+  const review = [];
+  if (r.mistakes?.length) {
+    review.push(el('h3', { text: '📝 複習一下：這幾題再看一次' }),
+      el('ul', { class: 'review' }, ...r.mistakes.map((m) => el('li', {},
+        el('div', { class: 'rq', text: m.q }),
+        el('div', { class: 'ra', text: `答案：${m.a}` }),
+        m.explain ? el('div', { class: 're', text: m.explain }) : null))));
+  } else if (r.learned?.length) {
+    review.push(el('h3', { text: r.learnedTitle || '📝 這一局學到的' }),
+      el('ul', { class: 'review learned' }, ...r.learned.map((t) => el('li', { text: t }))));
+  }
+
+  frame(s.id, [{ text: '首頁', href: '#/' }, { text: `${s.icon} ${s.name}`, href: `#/s/${s.id}` }, { text: g.title }],
+    el('section', { class: 'result' },
+      el('div', { class: 'big-stars', text: starText(stars) }),
+      el('h1', { text: cheer }),
+      el('p', { text: r.summary || `${level.name}・答對 ${r.correct} / ${r.total} 題` }),
+      best ? el('p', { class: 'best', text: '🏅 新紀錄！' }) : null,
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', text: '🔁 再玩一次', onclick: () => play(g.id, level.id) }),
+        next && stars >= 2 ? el('a', { class: 'btn alt', href: `#/g/${g.id}/${next.id}`, text: `⬆️ 挑戰${next.name}` }) : null,
+        el('a', { class: 'btn ghost', href: `#/s/${s.id}`, text: '換個遊戲' })),
+      ...review));
+}
+
+// ---------------------------------------------------------------- 換頁
+function route() {
+  const [kind, a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  if (kind === 's') subject(a);
+  else if (kind === 'g') play(a, b);
+  else home();
+}
+window.addEventListener('hashchange', route);
+
+// ---------------------------------------------------------------- 右上角的按鈕、提示訊息
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+Kid.toast = (text, ms = 5000) => {
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, ms);
+};
+
+const soundBtn = document.getElementById('btn-sound');
+const drawSound = () => { soundBtn.textContent = Kid.sound.on ? '🔊' : '🔇'; };
+soundBtn.onclick = () => { if (!Kid.sound.toggle()) Kid.hush(); drawSound(); };
+drawSound();
+
+const motionBtn = document.getElementById('btn-motion');
+motionBtn.onclick = () => Kid.motion.toggle();
+Kid.motion.onChange = (on) => motionBtn.classList.toggle('active', on);
+
+route();
+})();

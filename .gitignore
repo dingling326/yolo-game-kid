@@ -1,0 +1,14 @@
+# 編輯器、系統自己產生的檔案
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude Code 個人設定
+.claude/
+
+# 不小心放進來的套件、暫存檔
+node_modules/
+*.log
+*.tmp

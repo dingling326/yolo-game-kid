@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>國英數遊樂園</title>
+<link rel="stylesheet" href="common/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="home" href="#/" title="回首頁">🏠</a>
+  <div class="crumb" id="crumb"></div>
+  <div class="stars-total" id="stars-total" title="目前拿到的星星">⭐ 0</div>
+  <button class="icon-btn" id="btn-sound" title="聲音開關">🔊</button>
+  <button class="icon-btn wide" id="btn-motion" title="用攝影機、舉手來玩（要先啟動 yolo-game-kit）">🖐️ 體感</button>
+</header>
+
+<main id="app"></main>
+<div id="toast" hidden></div>
+
+<!-- 直接用滑鼠點兩下 index.html 就能玩，所以這裡用一般的 script（不用 module、不用伺服器） -->
+<script src="common/core.js"></script>
+<script src="common/engines.js"></script>
+<script src="common/motion.js"></script>
+<script src="common/body.js"></script>
+<script src="games/chinese.js"></script>
+<script src="games/english.js"></script>
+<script src="games/math.js"></script>
+<script src="games/pe.js"></script>
+<script src="common/app.js"></script>
+</body>
+</html>
