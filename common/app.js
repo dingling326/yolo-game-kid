@@ -2,7 +2,7 @@
 // 網址的 # 後面決定現在在哪一頁：
 //   #/                    首頁（選科目）
 //   #/s/math              數學的三個遊戲
-//   #/g/math-calc/low     玩「算術快手」低年級
+//   #/g/math-catch/low    玩「答案接球」低年級
 (() => {
 'use strict';
 const Kid = window.Kid;
@@ -159,5 +159,11 @@ const motionBtn = document.getElementById('btn-motion');
 motionBtn.onclick = () => Kid.motion.toggle();
 Kid.motion.onChange = (on) => motionBtn.classList.toggle('active', on);
 
+const chatBtn = document.getElementById('btn-chat');
+chatBtn.textContent = `${Kid.chat.face} ${Kid.chat.name}`;
+chatBtn.onclick = () => Kid.chat.toggle();
+Kid.chat.onChange = (on) => chatBtn.classList.toggle('active', on);
+
 route();
+Kid.chat.autoStart();      // 辨識服務有開的話，夥伴跟著網頁一起出現
 })();

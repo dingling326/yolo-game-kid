@@ -1,113 +1,58 @@
-// 英文的三個遊戲。要加單字：在下面的清單多寫幾行就可以，不用改程式。
+// 英文的三個遊戲：都是「動手動身體」的玩法。要加單字：在下面的清單多寫幾行就可以，不用改程式。
+// 發音用瀏覽器內建的語音（Web Speech API），不用上網。
 (() => {
 'use strict';
 const Kid = window.Kid;
 const { sample, shuffle, pick } = Kid;
 
-// 圖案單字：[英文, 圖案, 中文]
-const WORDS = [
-  ['apple', '🍎', '蘋果'], ['dog', '🐶', '狗'], ['cat', '🐱', '貓'], ['fish', '🐟', '魚'], ['bird', '🐦', '鳥'],
-  ['book', '📖', '書'], ['sun', '☀️', '太陽'], ['moon', '🌙', '月亮'], ['star', '⭐', '星星'], ['tree', '🌳', '樹'],
-  ['car', '🚗', '汽車'], ['bus', '🚌', '公車'], ['milk', '🥛', '牛奶'], ['egg', '🥚', '蛋'], ['cake', '🍰', '蛋糕'],
-  ['ball', '⚽', '球'], ['hat', '🎩', '帽子'], ['shoe', '👟', '鞋子'], ['rain', '🌧️', '雨'], ['pig', '🐷', '豬'],
-  ['banana', '🍌', '香蕉'], ['flower', '🌸', '花'], ['house', '🏠', '房子'], ['clock', '⏰', '時鐘'], ['bear', '🐻', '熊'],
-];
-// 高年級單字：[英文, 中文]
-const VOCAB = [
-  ['beautiful', '美麗的'], ['breakfast', '早餐'], ['library', '圖書館'], ['weather', '天氣'], ['favorite', '最喜歡的'],
-  ['hospital', '醫院'], ['vegetable', '蔬菜'], ['Wednesday', '星期三'], ['mountain', '山'], ['science', '自然科學'],
-  ['different', '不一樣的'], ['important', '重要的'], ['yesterday', '昨天'], ['tomorrow', '明天'], ['kitchen', '廚房'],
-  ['hungry', '肚子餓的'], ['umbrella', '雨傘'], ['birthday', '生日'],
-];
-
-// ================================================================ 1. 單字翻翻樂（翻翻樂）
-// 低年級只用大小寫長得不一樣的字母（C 和 c 這種翻開來分不出來）
-const LETTERS = ['A', 'B', 'D', 'E', 'F', 'G', 'H', 'J', 'M', 'N', 'Q', 'R', 'T', 'Y'];
-
-Kid.addGame({
-  id: 'en-match', subject: 'english', engine: 'match', icon: '🃏',
-  title: '單字翻翻樂', desc: '翻開兩張牌配成一對。翻到英文的時候，仔細聽它怎麼念！',
-  levels: {
-    low: { about: '大寫和小寫字母', build: () => ({
-      sides: ['大寫', '小寫'],
-      pairs: sample(LETTERS, 6).map((L) => ({ a: L, b: L.toLowerCase(), say: L, note: `大寫 ${L} 的小寫是 ${L.toLowerCase()}` })),
-    }) },
-    mid: { about: '單字和圖案', build: () => ({
-      sides: ['單字', '圖案'],
-      pairs: sample(WORDS, 8).map(([w, emoji, zh]) => ({ a: w, b: emoji, say: w, note: `${w} ${emoji} ${zh}` })),
-    }) },
-    high: { about: '單字和中文意思', build: () => ({
-      sides: ['英文', '中文'],
-      pairs: sample(VOCAB, 8).map(([w, zh]) => ({ a: w, b: zh, say: w, note: `${w}：${zh}` })),
-    }) },
-  },
-});
-
-// ================================================================ 2. 聽聽看（選擇題，用聽的）
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-const NUMBERS = [['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10]];
+// ================================================================ 單字：[英文, 圖案, 中文]
 const COLORS = [['red', '🔴', '紅色'], ['blue', '🔵', '藍色'], ['green', '🟢', '綠色'], ['yellow', '🟡', '黃色'],
   ['purple', '🟣', '紫色'], ['orange', '🟠', '橘色'], ['black', '⚫', '黑色'], ['white', '⚪', '白色'], ['brown', '🟤', '咖啡色']];
-// 高年級：[英文句子, 正確的中文, 其他三個選項]
-const SENTENCES = [
-  ["I get up at seven o'clock.", '我七點起床。', ['我七點睡覺。', '我六點起床。', '我七點吃早餐。']],
-  ['She is reading a book in the library.', '她正在圖書館看書。', ['她正在教室看書。', '她正在圖書館睡覺。', '她正在書店買書。']],
-  ['It is rainy today.', '今天是雨天。', ['今天是晴天。', '昨天是雨天。', '今天很冷。']],
-  ['My father is a doctor.', '我的爸爸是醫生。', ['我的爸爸是老師。', '我的媽媽是醫生。', '我的哥哥是醫生。']],
-  ['I like to play basketball after school.', '我喜歡放學後打籃球。', ['我喜歡放學後踢足球。', '我喜歡上學前打籃球。', '我不喜歡打籃球。']],
-  ['There are three apples on the table.', '桌上有三顆蘋果。', ['桌上有兩顆蘋果。', '椅子上有三顆蘋果。', '桌上有三根香蕉。']],
-  ['He goes to school by bus.', '他搭公車上學。', ['他走路上學。', '他騎腳踏車上學。', '她搭公車上班。']],
-  ['What time is it?', '現在幾點？', ['今天星期幾？', '這個多少錢？', '你幾歲？']],
-  ['How much is this T-shirt?', '這件 T 恤多少錢？', ['這件 T 恤是誰的？', '這件 T 恤是什麼顏色？', '你有幾件 T 恤？']],
-  ['We have English class on Monday.', '我們星期一有英文課。', ['我們星期二有英文課。', '我們星期一有數學課。', '我們星期一沒有上課。']],
-  ['My sister can swim very well.', '我的姐姐很會游泳。', ['我的姐姐很會跳舞。', '我的姐姐不會游泳。', '我的哥哥很會游泳。']],
-  ['Please open the window.', '請打開窗戶。', ['請關上窗戶。', '請打開門。', '請不要開窗戶。']],
-  ['I want some milk and bread.', '我想要一些牛奶和麵包。', ['我想要一些果汁和麵包。', '我想要一些牛奶和蛋糕。', '我不想喝牛奶。']],
-];
+const ANIMALS = [['dog', '🐶', '狗'], ['cat', '🐱', '貓'], ['pig', '🐷', '豬'], ['fish', '🐟', '魚'], ['bird', '🐦', '鳥'],
+  ['bear', '🐻', '熊'], ['rabbit', '🐰', '兔子'], ['monkey', '🐵', '猴子'], ['tiger', '🐯', '老虎'], ['lion', '🦁', '獅子'],
+  ['duck', '🦆', '鴨子'], ['cow', '🐮', '牛'], ['horse', '🐴', '馬'], ['sheep', '🐑', '綿羊'], ['frog', '🐸', '青蛙'], ['elephant', '🐘', '大象']];
+const THINGS = [['apple', '🍎', '蘋果'], ['banana', '🍌', '香蕉'], ['milk', '🥛', '牛奶'], ['egg', '🥚', '蛋'], ['cake', '🍰', '蛋糕'],
+  ['bread', '🍞', '麵包'], ['book', '📖', '書'], ['pencil', '✏️', '鉛筆'], ['chair', '🪑', '椅子'], ['clock', '⏰', '時鐘'],
+  ['car', '🚗', '汽車'], ['bus', '🚌', '公車'], ['bicycle', '🚲', '腳踏車'], ['house', '🏠', '房子'], ['school', '🏫', '學校'],
+  ['sun', '☀️', '太陽'], ['moon', '🌙', '月亮'], ['star', '⭐', '星星'], ['tree', '🌳', '樹'], ['flower', '🌸', '花'],
+  ['ball', '⚽', '球'], ['shoe', '👟', '鞋子'], ['umbrella', '☂️', '雨傘'], ['guitar', '🎸', '吉他']];
+const VERBS = [['run', '🏃', '跑步'], ['swim', '🏊', '游泳'], ['read', '📖', '閱讀'], ['sleep', '😴', '睡覺'], ['eat', '🍽️', '吃'],
+  ['drink', '🥤', '喝'], ['sing', '🎤', '唱歌'], ['dance', '💃', '跳舞'], ['write', '✍️', '寫字'], ['cook', '🍳', '煮飯'],
+  ['draw', '🎨', '畫畫'], ['walk', '🚶', '走路'], ['cry', '😭', '哭'], ['laugh', '😂', '大笑'], ['wash', '🧼', '洗']];
+const ADJECTIVES = [['happy', '😀', '開心的'], ['sad', '😢', '難過的'], ['angry', '😠', '生氣的'], ['hot', '🥵', '熱的'], ['cold', '🥶', '冷的'],
+  ['big', '🐘', '大的'], ['small', '🐜', '小的'], ['fast', '🚀', '快的'], ['slow', '🐢', '慢的'], ['tall', '🦒', '高的'],
+  ['sleepy', '🥱', '想睡的'], ['hungry', '🤤', '肚子餓的'], ['strong', '💪', '強壯的'], ['beautiful', '🌹', '美麗的'], ['sick', '🤒', '生病的']];
 
-function listenLow() {
-  const letters = sample(ALPHABET, 4).map((L) => ({
-    label: '聽聽看，是哪一個字母？', audio: L, reveal: `${L} ${L.toLowerCase()}`, review: `🔊 字母 ${L}`,
-    answer: `${L} ${L.toLowerCase()}`,
-    choices: shuffle([L, ...sample(ALPHABET.filter((x) => x !== L), 3)]).map((x) => `${x} ${x.toLowerCase()}`),
-  }));
-  const numbers = sample(NUMBERS, 3).map(([word, n]) => ({
-    label: '聽聽看，是哪一個數字？', audio: word, reveal: `${word} = ${n}`, review: `🔊 ${word}`,
-    answer: String(n), choices: shuffle([n, ...sample(NUMBERS.filter((x) => x[1] !== n), 3).map((x) => x[1])]).map(String),
-  }));
-  const colors = sample(COLORS, 3).map(([word, dot, zh]) => ({
-    label: '聽聽看，是哪一個顏色？', audio: word, reveal: `${word}（${zh}）`, review: `🔊 ${word}（${zh}）`,
-    answer: dot, choices: shuffle([dot, ...sample(COLORS.filter((x) => x[0] !== word), 3).map((x) => x[1])]),
-  }));
-  return shuffle([...letters, ...numbers, ...colors]);
+// ================================================================ 1. 單字圖卡配對（whack）
+// 看圖案，用手指向（碰）正確的單字。錯的選項從同一類裡面挑；答完會唸一次這個字
+function cardRound(groups, n, cards, withZh) {
+  const each = Math.ceil(n / groups.length);
+  return shuffle(groups.flatMap(([kind, list]) => sample(list, each).map(([w, emoji, zh]) => ({
+    label: `這是什麼${kind}？指向正確的單字`, prompt: withZh ? `${emoji} ${zh}` : emoji, emoji: true, answers: [w],
+    cards: shuffle([w, ...sample(list.filter((x) => x[0] !== w), cards - 1).map((x) => x[0])]),
+    after: w, lang: 'en-US', explain: `${emoji} ${w}：${zh}`, review: `${emoji} ${zh} 的英文是？`,
+  })))).slice(0, n);
 }
 
 Kid.addGame({
-  id: 'en-listen', subject: 'english', engine: 'quiz', icon: '🎧',
-  title: '聽聽看', desc: '電腦念英文給你聽，選出你聽到的。可以按喇叭再聽一次！',
+  id: 'en-cards', subject: 'english', engine: 'whack', icon: '🖼️',
+  title: '單字圖卡配對', desc: '看到圖片，用手指向正確的英文單字。答對了仔細聽它怎麼念！',
   levels: {
-    low: { about: '字母、數字、顏色', build: () => ({ questions: listenLow() }) },
-    mid: { about: '聽單字選圖案', build: () => ({
-      questions: sample(WORDS, 10).map(([w, emoji, zh]) => ({
-        label: '聽聽看，是哪一個？', audio: w, reveal: `${w}（${zh}）`, review: `🔊 ${w}（${zh}）`,
-        answer: emoji, choices: shuffle([emoji, ...sample(WORDS.filter((x) => x[0] !== w), 3).map((x) => x[1])]),
-      })),
-    }) },
-    high: { about: '聽句子選意思', build: () => ({
-      questions: sample(SENTENCES, 8).map(([en, zh, others]) => ({
-        label: '聽聽看，這句話是什麼意思？', audio: en, reveal: en, review: `🔊 ${en}`,
-        answer: zh, choices: shuffle([zh, ...others]),
-      })),
-    }) },
+    low: { about: '顏色、動物', build: () => ({ title: '單字圖卡配對・低年級', wide: true,
+      questions: cardRound([['顏色', COLORS], ['動物', ANIMALS]], 8, 4) }) },
+    mid: { about: '食物、東西、動物', build: () => ({ title: '單字圖卡配對・中年級', wide: true,
+      questions: cardRound([['東西', THINGS], ['動物', ANIMALS]], 8, 6) }) },
+    high: { about: '動詞、形容詞', build: () => ({ title: '單字圖卡配對・高年級', wide: true,
+      questions: cardRound([['動作', VERBS], ['樣子', ADJECTIVES]], 8, 6, true) }) },
   },
 });
 
-// ================================================================ 3. 拼字小高手（排排看）
-// [英文, 圖案, 中文]
+// ================================================================ 2. 聽音辨字接球（catch）
+// 電腦唸一個單字，四顆泡泡掉下來，只有一顆拼對。[英文, 圖案, 中文]
 const SPELL = {
   low: [['cat', '🐱', '貓'], ['dog', '🐶', '狗'], ['pig', '🐷', '豬'], ['sun', '☀️', '太陽'], ['bus', '🚌', '公車'],
     ['hat', '🎩', '帽子'], ['egg', '🥚', '蛋'], ['pen', '🖊️', '筆'], ['bed', '🛏️', '床'], ['cup', '☕', '杯子'],
-    ['box', '📦', '箱子'], ['fox', '🦊', '狐狸'], ['ant', '🐜', '螞蟻'], ['bee', '🐝', '蜜蜂'], ['car', '🚗', '汽車']],
+    ['box', '📦', '箱子'], ['fox', '🦊', '狐狸'], ['ant', '🐜', '螞蟻'], ['red', '🔴', '紅色'], ['car', '🚗', '汽車']],
   mid: [['fish', '🐟', '魚'], ['bird', '🐦', '鳥'], ['book', '📖', '書'], ['cake', '🍰', '蛋糕'], ['milk', '🥛', '牛奶'],
     ['tree', '🌳', '樹'], ['star', '⭐', '星星'], ['moon', '🌙', '月亮'], ['apple', '🍎', '蘋果'], ['water', '💧', '水'],
     ['tiger', '🐯', '老虎'], ['happy', '😀', '開心的'], ['chair', '🪑', '椅子'], ['house', '🏠', '房子'], ['bread', '🍞', '麵包']],
@@ -115,25 +60,86 @@ const SPELL = {
     ['teacher', '👩‍🏫', '老師'], ['pencil', '✏️', '鉛筆'], ['guitar', '🎸', '吉他'], ['flower', '🌸', '花'], ['family', '👨‍👩‍👧', '家人'],
     ['doctor', '🧑‍⚕️', '醫生'], ['elephant', '🐘', '大象'], ['birthday', '🎂', '生日'], ['chicken', '🐔', '雞'], ['bicycle', '🚲', '腳踏車']],
 };
-const spellRound = (level, extra) => ({
-  questions: sample(SPELL[level], 6).map(([w, emoji, zh]) => {
-    const letters = w.split('');
-    const others = 'abcdefghijklmnopqrstuvwxyz'.split('').filter((c) => !letters.includes(c));
-    return {
-      label: extra ? '點字母拼出這個單字（有幾個字母是多的喔）' : '點字母拼出這個單字',
-      emoji, hint: zh, letters: true, answer: letters, extras: sample(others, extra),
-      say: w, audio: true, review: `${emoji} ${zh}`, note: `${w}：${zh}`,
-    };
-  }),
-});
+const VOWELS = 'aeiou';
+const MIXUP = { b: 'd', d: 'b', p: 'q', q: 'p', m: 'n', n: 'm', c: 'k', k: 'c', f: 'v', v: 'f', s: 'z', g: 'j', t: 'd' };
+/** 三個「拼錯」的寫法：兩個字母對調、換一個母音、少一個字母、多一個字母、換成長得像的字母 */
+function misspell(word) {
+  const out = new Set();
+  const w = word.split('');
+  for (let k = 0; k < w.length - 1; k++) {
+    if (w[k] !== w[k + 1]) out.add([...w.slice(0, k), w[k + 1], w[k], ...w.slice(k + 2)].join(''));
+  }
+  w.forEach((c, k) => {
+    if (VOWELS.includes(c)) for (const v of VOWELS) if (v !== c) out.add([...w.slice(0, k), v, ...w.slice(k + 1)].join(''));
+    if (MIXUP[c]) out.add([...w.slice(0, k), MIXUP[c], ...w.slice(k + 1)].join(''));
+    if (w.length > 3 && k > 0) out.add([...w.slice(0, k), ...w.slice(k + 1)].join(''));
+    if (k > 0 && c !== w[k - 1] && c !== w[k + 1]) out.add([...w.slice(0, k), c, ...w.slice(k)].join(''));
+  });
+  out.delete(word);
+  out.delete({ sun: 'son' }[word]);          // 念起來一模一樣的真單字不能當錯的答案
+  return sample([...out], 3);
+}
+const listenRound = (level, showPicture) => sample(SPELL[level], 8).map(([w, emoji, zh]) => ({
+  label: '聽聽看！接住「拼對」的那一顆', prompt: showPicture ? `🔊 ${emoji}` : '🔊 ？', say: w, lang: 'en-US',
+  answer: w, choices: shuffle([w, ...misspell(w)]), explain: `${emoji} ${w}：${zh}`, review: `🔊 ${zh}（${emoji}）怎麼拼？`,
+}));
 
 Kid.addGame({
-  id: 'en-spell', subject: 'english', engine: 'order', icon: '🐝',
-  title: '拼字小高手', desc: '看圖、聽發音，把字母一個一個點上去，拼出正確的單字。',
+  id: 'en-listen', subject: 'english', engine: 'catch', icon: '🎧',
+  title: '聽音辨字接球', desc: '電腦念一個單字，泡泡從天上掉下來。舉手接住拼對的那一顆！',
   levels: {
-    low: { about: '3 個字母的單字', build: () => spellRound('low', 0) },
-    mid: { about: '4～5 個字母', build: () => spellRound('mid', 0) },
-    high: { about: '長單字＋干擾字母', build: () => spellRound('high', 2) },
+    low: { about: '3 個字母，有圖片提示', build: () => ({ title: '聽音辨字接球・低年級', wide: true, fall: 12, questions: listenRound('low', true) }) },
+    mid: { about: '4～5 個字母，有圖片提示', build: () => ({ title: '聽音辨字接球・中年級', wide: true, fall: 12, questions: listenRound('mid', true) }) },
+    high: { about: '長單字，只能用聽的', build: () => ({ title: '聽音辨字接球・高年級', wide: true, fall: 13, questions: listenRound('high', false) }) },
+  },
+});
+
+// ================================================================ 3. Simon Says 動作指令（simon）
+// [英文指令, 中文, 動作（common/body.js 的 MOVES）]
+const COMMANDS = {
+  handsUp: ['Hands up', '雙手舉高', 'bothUp'],
+  clap: ['Clap your hands', '拍手（兩手合起來）', 'clap'],
+  head: ['Touch your head', '摸頭', 'head'],
+  jump: ['Jump', '跳', 'jump'],
+  arms: ['Arms out', '雙手平舉', 'tee'],
+  left: ['Raise your left hand', '舉左手', 'leftUp'],
+  right: ['Raise your right hand', '舉右手', 'rightUp'],
+  knees: ['Touch your knees', '摸膝蓋', 'kneesHold'],
+  squat: ['Squat down', '蹲下', 'squatHold'],
+  leanL: ['Lean to the left', '身體往左彎', 'leanL'],
+  leanR: ['Lean to the right', '身體往右彎', 'leanR'],
+  oneLeg: ['Stand on one leg', '單腳站', 'oneLeg'],
+  star: ['Be a star', '變成一顆星星（手腳張開）', 'star'],
+};
+/** 出 n 個指令（不會連續兩個一樣）。traps：其中幾個「沒有說 Simon says」，undefined 表示不玩這個規則 */
+function simonSteps(keys, n, traps) {
+  const out = [];
+  while (out.length < n) {
+    const key = pick(keys);
+    if (key !== out[out.length - 1]?.key) out.push({ key });
+  }
+  // 第一個指令不當陷阱
+  const trapAt = traps === undefined ? [] : sample(out.map((_, k) => k).slice(1), traps);
+  return out.map(({ key }, k) => {
+    const [say, zh, move] = COMMANDS[key];
+    return { say, zh, move, simon: traps === undefined ? undefined : !trapAt.includes(k) };
+  });
+}
+const SIMON_TIP = '先把旁邊的椅子、書包移開，站在鏡頭前面。';
+
+Kid.addGame({
+  id: 'en-simon', subject: 'english', engine: 'simon', icon: '🕺',
+  title: 'Simon Says', desc: '聽英文指令做動作：jump、clap、touch your head…要用攝影機，全身動起來！',
+  levels: {
+    low: { about: '5 種指令，有示範小人', build: () => ({
+      title: 'Simon Says・低年級', tip: SIMON_TIP + '聽到英文指令就做動作，畫面上有小人示範。', hintAfter: 0, timeout: 14,
+      steps: simonSteps(['handsUp', 'clap', 'head', 'jump', 'arms'], 8) }) },
+    mid: { about: '10 種指令，先自己聽', build: () => ({
+      title: 'Simon Says・中年級', tip: SIMON_TIP + '退後一點讓腳也入鏡。先自己聽聽看，4 秒後才有小人示範。', hintAfter: 4, timeout: 14,
+      steps: simonSteps(['handsUp', 'clap', 'head', 'jump', 'arms', 'left', 'right', 'knees', 'squat', 'leanL', 'leanR'], 10) }) },
+    high: { about: '有說 Simon says 才能做', build: () => ({
+      title: 'Simon Says・高年級', tip: SIMON_TIP + '退後一點讓腳也入鏡。有說「Simon says」才可以做，沒說就不要動！', hintAfter: 6, timeout: 14,
+      steps: simonSteps(['handsUp', 'clap', 'head', 'jump', 'arms', 'left', 'right', 'knees', 'squat', 'leanL', 'leanR', 'oneLeg', 'star'], 12, 4) }) },
   },
 });
 })();

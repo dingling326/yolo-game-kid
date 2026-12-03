@@ -1,8 +1,9 @@
-// 數學的三個遊戲。題目是用亂數出的，所以每次玩都不一樣。
+// 數學的三個遊戲：都是「動手動身體」的玩法（common/arcade.js）。有攝影機用身體玩，沒有就用滑鼠點。
+// 題目是用亂數出的，所以每次玩都不一樣。
 (() => {
 'use strict';
 const Kid = window.Kid;
-const { rand, shuffle, pick, sample } = Kid;
+const { rand, shuffle, pick } = Kid;
 
 /** 出 n 題不重複的題目：makers 是一堆「出一題」的函式，每次隨機挑一個 */
 function round(n, makers) {
@@ -15,7 +16,7 @@ function round(n, makers) {
     seen.add(key);
     out.push(q);
   }
-  return { questions: out };
+  return out;
 }
 
 /** 四個選項：正確答案＋三個「看起來很像」的錯答案（wrongs 優先用，不夠再用答案附近的數字補） */
@@ -28,73 +29,87 @@ function options(answer, wrongs = [], offsets = [1, 2, 3, 10]) {
   }
   return shuffle([answer, ...picked]);
 }
-const mc = (prompt, answer, wrongs, explain) => ({
-  label: '算算看，答案是多少？', prompt: `${prompt} = ？`, big: true, review: `${prompt} = ？`,
-  answer: String(answer), choices: options(answer, wrongs).map(String), explain,
-});
 
-// ================================================================ 1. 算術快手（選擇題）
-const CALC = {
-  low: [
-    () => { const a = rand(1, 10), b = rand(1, 10); return mc(`${a} + ${b}`, a + b, [a + b + 1, a + b - 1]); },
-    () => { const a = rand(6, 20), b = rand(1, a - 1); return mc(`${a} − ${b}`, a - b, [a - b + 1, a - b - 1]); },
-  ],
-  mid: [
-    () => { const a = rand(2, 9), b = rand(2, 9); return mc(`${a} × ${b}`, a * b, [a * (b + 1), (a - 1) * b, a + b]); },
-    () => { const a = rand(2, 9), b = rand(2, 9); return mc(`${a * b} ÷ ${a}`, b, [b + 1, b - 1]); },
-    () => { const a = rand(120, 480), b = rand(120, 480); return mc(`${a} + ${b}`, a + b, [a + b + 10, a + b - 10, a + b + 100]); },
-    () => { const a = rand(400, 990), b = rand(110, 390); return mc(`${a} − ${b}`, a - b, [a - b + 10, a - b - 10, a - b + 100]); },
-    () => { const a = rand(11, 19), b = rand(2, 6); return mc(`${a} × ${b}`, a * b, [a * b + b, a * b - b, a * b + 10]); },
-  ],
-  high: [
-    () => { const a = rand(2, 9), b = rand(2, 9), c = rand(2, 9);
-      return mc(`${a} + ${b} × ${c}`, a + b * c, [(a + b) * c], `先乘除、後加減：${b} × ${c} = ${b * c}，再加 ${a}`); },
-    () => { const a = rand(2, 9), b = rand(2, 9), c = rand(2, 9);
-      return mc(`(${a} + ${b}) × ${c}`, (a + b) * c, [a + b * c], `有括號先算括號：${a} + ${b} = ${a + b}，再乘 ${c}`); },
-    () => { const a = rand(3, 9), b = rand(3, 9), c = rand(2, 8);
-      return mc(`${a} × ${b} − ${c}`, a * b - c, [a * (b - c)],`先乘除、後加減：${a} × ${b} = ${a * b}，再減 ${c}`); },
-    () => { const a = rand(11, 59), b = rand(11, 59);               // 一位小數的加法，用「十分之幾」算才不會有誤差
-      return dec(`${a / 10} + ${b / 10}`, a + b, '小數點對齊再相加'); },
-    () => { const a = rand(40, 99), b = rand(11, 39);
-      return dec(`${a / 10} − ${b / 10}`, a - b, '小數點對齊再相減'); },
-    () => { const a = rand(2, 9), b = rand(2, 9);
-      return dec(`0.${a} × ${b}`, a * b, `${a} × ${b} = ${a * b}，再把小數點放回去`); },
-    () => { const d = pick([5, 7, 11, 13]); const a = rand(1, d - 2), b = rand(1, d - 1 - a);
-      return frac(`${a}/${d} + ${b}/${d}`, a + b, d, [`${a + b}/${d * 2}`, `${a + b + 1}/${d}`, `${Math.abs(a - b) || a + b + 2}/${d}`], '分母一樣：分母不變，分子相加'); },
-    () => { const d = pick([5, 7, 11, 13]); const a = rand(2, d - 1), b = rand(1, a - 1);
-      return frac(`${a}/${d} − ${b}/${d}`, a - b, d, [`${a + b}/${d}`, `${a - b + 1}/${d}`, `${a - b}/${d * 2}`], '分母一樣：分母不變，分子相減'); },
-  ],
-};
-function dec(prompt, tenths, explain) {                  // tenths：答案的十倍（整數）
-  const q = mc(prompt, tenths, [tenths * 10, tenths + 10, tenths - 10], explain);
+// ================================================================ 1. 答案接球（catch）
+// 一題：{ prompt, answer, choices: 四顆泡泡, explain, review }
+const calc = (prompt, answer, wrongs, explain, offsets) => ({
+  prompt: `${prompt} = ？`, review: `${prompt} = ？`,
+  answer: String(answer), choices: options(answer, wrongs, offsets).map(String), explain,
+});
+function dec(prompt, tenths, explain) {                  // tenths：答案的十倍（整數），這樣算才不會有小數誤差
+  const q = calc(prompt, tenths, [tenths * 10, tenths + 10, tenths - 10], explain);
   const show = (t) => String(Number(t) / 10);
   return { ...q, answer: show(q.answer), choices: q.choices.map(show) };
 }
 function frac(prompt, n, d, wrongs, explain) {
   const answer = `${n}/${d}`;
-  return { label: '算算看，答案是多少？', prompt: `${prompt} = ？`, big: true, review: `${prompt} = ？`,
+  return { prompt: `${prompt} = ？`, review: `${prompt} = ？`,
     answer, choices: shuffle([answer, ...[...new Set(wrongs)].filter((w) => w !== answer).slice(0, 3)]), explain };
 }
+// 分數 ↔ 小數：[分數, 小數]
+const SAME = [['1/2', '0.5'], ['1/4', '0.25'], ['3/4', '0.75'], ['1/5', '0.2'], ['2/5', '0.4'], ['3/5', '0.6'], ['4/5', '0.8'], ['1/10', '0.1'], ['3/10', '0.3'], ['7/10', '0.7']];
+function convert() {
+  const [f, d] = pick(SAME);
+  const back = Math.random() < 0.5;                      // 一半的題目反過來問
+  const [from, to, k] = back ? [d, f, 0] : [f, d, 1];
+  const wrongs = shuffle(SAME.filter((s) => s[k] !== to).map((s) => s[k])).slice(0, 3);
+  return { prompt: `${from} = ？`, review: `${from} = ？（換成${back ? '分數' : '小數'}）`, answer: to, choices: shuffle([to, ...wrongs]),
+    explain: `${f} = ${f.replace('/', ' ÷ ')} = ${d}` };
+}
+const CATCH = {
+  low: [
+    () => { const a = rand(1, 9), b = rand(1, 10 - a); return calc(`${a} + ${b}`, a + b, [a + b + 1, a + b - 1], '', [1, 2, 3]); },
+    () => { const a = rand(2, 10), b = rand(1, a); return calc(`${a} − ${b}`, a - b, [a - b + 1, a - b - 1], '', [1, 2, 3]); },
+  ],
+  mid: [
+    () => { const a = rand(2, 9), b = rand(2, 9); return calc(`${a} × ${b}`, a * b, [a * (b + 1), (a - 1) * b, a + b]); },
+    () => { const a = rand(2, 9), b = rand(2, 9); return calc(`${a} × ${b}`, a * b, [a * (b - 1), (a + 1) * b, a * b + 10]); },
+    () => { const a = rand(11, 19), b = rand(2, 5); return calc(`${a} × ${b}`, a * b, [a * b + b, a * b - b, a * b + 10], `${a} × ${b} = 10 × ${b} + ${a - 10} × ${b}`); },
+  ],
+  high: [
+    () => { const a = rand(11, 59), b = rand(11, 59); return dec(`${a / 10} + ${b / 10}`, a + b, '小數點對齊再相加'); },
+    () => { const a = rand(40, 99), b = rand(11, 39); return dec(`${a / 10} − ${b / 10}`, a - b, '小數點對齊再相減'); },
+    () => { const a = rand(2, 9), b = rand(2, 9); return dec(`0.${a} × ${b}`, a * b, `${a} × ${b} = ${a * b}，再把小數點放回去`); },
+    () => { const d = pick([5, 7, 9, 11]); const a = rand(1, d - 2), b = rand(1, d - 1 - a);
+      return frac(`${a}/${d} + ${b}/${d}`, a + b, d, [`${a + b}/${d * 2}`, `${a + b + 1}/${d}`, `${Math.abs(a - b) || a + b + 2}/${d}`], '分母一樣：分母不變，分子相加'); },
+    () => { const d = pick([5, 7, 9, 11]); const a = rand(2, d - 1), b = rand(1, a - 1);
+      return frac(`${a}/${d} − ${b}/${d}`, a - b, d, [`${a + b}/${d}`, `${a - b + 1}/${d}`, `${a - b}/${d * 2}`], '分母一樣：分母不變，分子相減'); },
+    convert,
+    convert,
+  ],
+};
 
 Kid.addGame({
-  id: 'math-calc', subject: 'math', engine: 'quiz', icon: '⚡',
-  title: '算術快手', desc: '看算式、選答案。每次的題目都不一樣，越算越快！',
+  id: 'math-catch', subject: 'math', engine: 'catch', icon: '🫧',
+  title: '答案接球', desc: '題目在上面，數字泡泡從天上掉下來！舉手去接（打）正確的答案。',
   levels: {
-    low: { about: '20 以內的加減', build: () => round(10, CALC.low) },
-    mid: { about: '乘除、三位數加減', build: () => round(10, CALC.mid) },
-    high: { about: '四則混合、小數、分數', build: () => round(10, CALC.high) },
+    low: { about: '10 以內的加減', build: () => ({ title: '答案接球・低年級', fall: 10, questions: round(8, CATCH.low) }) },
+    mid: { about: '乘法', build: () => ({ title: '答案接球・中年級', fall: 9, questions: round(8, CATCH.mid) }) },
+    high: { about: '分數與小數', build: () => ({ title: '答案接球・高年級', fall: 10, questions: round(8, CATCH.high) }) },
   },
 });
 
-// ================================================================ 2. 比大小（選擇題：＞ ＝ ＜）
-const SIGNS = ['＞', '＝', '＜'];
-const sign = (l, r) => (l > r ? '＞' : l < r ? '＜' : '＝');
-const cmp = (left, right, answer, explain) => ({
-  label: '左邊和右邊，哪個大？選一個符號放進圓圈', compare: [String(left), String(right)],
-  review: `${left} ○ ${right}`, choices: SIGNS, answer, explain,
+// ================================================================ 2. 左右選邊站（sides）
+// 一題：{ label, prompt, left, right, answer: 'left'｜'right', explain, review }
+const YES = '⭕ 對', NO = '❌ 錯';
+/** 哪一邊比較大：l、r 是畫面上的字，lv、rv 是它們的值（不能一樣大） */
+const bigger = (l, r, lv, rv, explain) => ({
+  label: '比大小', prompt: '哪一邊比較大？', left: String(l), right: String(r), answer: lv > rv ? 'left' : 'right',
+  explain, review: `${l} 和 ${r}，哪一個大？`,
 });
-const near = (n, spread) => Math.max(0, n + pick([-spread, -1, 0, 0, 1, spread]));
-// 單位換算：[左, 右, 答案, 說明]
+/** 這句話對不對：對站左邊、錯站右邊 */
+const truth = (text, ok, explain) => ({
+  label: '判斷對錯', prompt: text, left: YES, right: NO, answer: ok ? 'left' : 'right', explain, review: `${text}　對還是錯？`,
+});
+/** 單數站左邊、雙數站右邊。shown 是畫面上的字（數字或算式），n 是它的值 */
+const oddEven = (shown, n) => ({
+  label: '單數還是雙數', prompt: `${shown} 是單數還是雙數？`, left: '單數', right: '雙數', answer: n % 2 ? 'left' : 'right',
+  explain: `${shown === String(n) ? '' : `${shown} = ${n}，`}個位數是 ${n % 10}，是${n % 2 ? '單' : '雙'}數（個位是 1、3、5、7、9 是單數）`,
+  review: `${shown} 是單數還是雙數？`,
+});
+const other = (n, spreads) => { const o = n + pick(spreads) * pick([1, -1]); return o > 0 ? o : n + 1; };
+
+// 單位：[左, 右, 哪邊大（＝是一樣大）, 說明]
 const UNITS = [
   ['1 公尺', '100 公分', '＝', '1 公尺 = 100 公分'], ['1 公里', '999 公尺', '＞', '1 公里 = 1000 公尺'],
   ['1 公斤', '1000 公克', '＝', '1 公斤 = 1000 公克'], ['2 小時', '100 分鐘', '＞', '2 小時 = 120 分鐘'],
@@ -103,7 +118,7 @@ const UNITS = [
   ['半小時', '30 分鐘', '＝', '1 小時 = 60 分鐘，一半是 30 分鐘'], ['1 天', '20 小時', '＞', '1 天 = 24 小時'],
   ['90 公分', '1 公尺', '＜', '1 公尺 = 100 公分'], ['2 公斤', '1500 公克', '＞', '2 公斤 = 2000 公克'],
 ];
-// 小數、分數、百分率：[左, 右, 答案, 說明]
+// 小數、分數、百分率：[左, 右, 哪邊大, 說明]
 const MIXED = [
   ['0.5', '1/2', '＝', '1/2 = 1 ÷ 2 = 0.5'], ['0.75', '3/4', '＝', '3/4 = 3 ÷ 4 = 0.75'],
   ['0.3', '1/3', '＜', '1/3 = 0.333…，比 0.3 大一點'], ['0.25', '1/4', '＝', '1/4 = 1 ÷ 4 = 0.25'],
@@ -112,84 +127,96 @@ const MIXED = [
   ['50%', '0.5', '＝', '50% = 50 ÷ 100 = 0.5'], ['25%', '0.3', '＜', '25% = 0.25'],
   ['80%', '3/4', '＞', '3/4 = 75%'], ['1.5', '3/2', '＝', '3/2 = 3 ÷ 2 = 1.5'],
 ];
-const COMPARE = {
+/** 上面兩張表的一列：不一樣大就問「哪邊大」，一樣大就問「相等，對不對」 */
+function fromTable(table) {
+  const [l, r, s, explain] = pick(table);
+  if (s === '＝') return truth(`${l} = ${r}`, true, explain);
+  return Math.random() < 0.7 ? bigger(l, r, s === '＞' ? 1 : 0, s === '＞' ? 0 : 1, explain) : truth(`${l} = ${r}`, false, explain);
+}
+
+const SIDES = {
   low: [
-    () => { const a = rand(1, 99), b = near(a, 10); return cmp(a, b, sign(a, b), a === b ? '兩邊一樣大' : '先比十位，十位一樣再比個位'); },
-    () => { const a = rand(1, 9), b = rand(1, 9), n = near(a + b, 2);
-      return cmp(`${a} + ${b}`, n, sign(a + b, n), `${a} + ${b} = ${a + b}`); },
-    () => { const a = rand(8, 18), b = rand(1, 7), n = near(a - b, 2);
-      return cmp(n, `${a} − ${b}`, sign(n, a - b), `${a} − ${b} = ${a - b}`); },
+    () => { const a = rand(1, 99), b = other(a, [1, 2, 9, 10, 11]); return bigger(a, b, a, b, '先比十位，十位一樣再比個位'); },
+    () => { const a = rand(1, 9), b = rand(1, 9), n = other(a + b, [1, 2]);
+      const flip = Math.random() < 0.5;
+      return flip ? bigger(n, `${a} + ${b}`, n, a + b, `${a} + ${b} = ${a + b}`) : bigger(`${a} + ${b}`, n, a + b, n, `${a} + ${b} = ${a + b}`); },
+    () => { const n = rand(1, 20); return oddEven(String(n), n); },
+    () => { const n = rand(11, 99); return oddEven(String(n), n); },
+    () => { const a = rand(1, 9), b = rand(1, 9), ok = Math.random() < 0.5, n = ok ? a + b : other(a + b, [1, 2]);
+      return truth(`${a} + ${b} = ${n}`, ok, `${a} + ${b} = ${a + b}`); },
   ],
   mid: [
-    () => { const a = rand(2, 9), b = rand(2, 9), n = near(a * b, 3);
-      return cmp(`${a} × ${b}`, n, sign(a * b, n), `${a} × ${b} = ${a * b}`); },
-    () => { const a = rand(2, 9), b = rand(2, 9), c = rand(2, 9), d = rand(2, 9);
-      return cmp(`${a} × ${b}`, `${c} × ${d}`, sign(a * b, c * d), `${a} × ${b} = ${a * b}，${c} × ${d} = ${c * d}`); },
-    () => { const a = rand(1000, 9999), b = near(a, pick([10, 100, 1000]));
-      return cmp(a, b, sign(a, b), '從最大的位數（千位）開始，一位一位比'); },
-    () => cmp(...pick(UNITS)),
-    () => cmp(...pick(UNITS)),
+    () => { const a = rand(2, 9), b = rand(2, 9), ok = Math.random() < 0.5, n = ok ? a * b : pick([a * (b + 1), (a + 1) * b, a * b + 1, a * b - 1]);
+      return truth(`${a} × ${b} = ${n}`, ok, `${a} × ${b} = ${a * b}`); },
+    () => { const a = rand(2, 9), b = rand(2, 9); let c = rand(2, 9), d = rand(2, 9);
+      if (a * b === c * d) { c = a; d = b === 9 ? 8 : b + 1; }
+      return bigger(`${a} × ${b}`, `${c} × ${d}`, a * b, c * d, `${a} × ${b} = ${a * b}，${c} × ${d} = ${c * d}`); },
+    () => { const a = rand(2, 9), b = rand(2, 9); return oddEven(`${a} × ${b}`, a * b); },
+    () => { const a = rand(11, 49), b = rand(11, 49); return oddEven(`${a} + ${b}`, a + b); },
+    () => { const a = rand(1000, 9999), b = other(a, [1, 10, 100, 1000]); return bigger(a, b, a, b, '從最大的位數（千位）開始，一位一位比'); },
+    () => fromTable(UNITS),
+    () => fromTable(UNITS),
   ],
   high: [
-    () => { const b = rand(2, 9), d = rand(2, 9), a = rand(1, b - 1), c = rand(1, d - 1);
-      return cmp(`${a}/${b}`, `${c}/${d}`, sign(a * d, c * b),
+    () => { const b = rand(2, 9), d = rand(2, 9), a = rand(1, b - 1); let c = rand(1, d - 1);
+      if (a * d === c * b) c = c > 1 ? c - 1 : c + 1;
+      return bigger(`${a}/${b}`, `${c}/${d}`, a * d, c * b,
         b === d ? '分母一樣，分子大的比較大' : `通分：${a}/${b} = ${a * d}/${b * d}，${c}/${d} = ${c * b}/${b * d}`); },
-    () => { const a = rand(11, 99), b = rand(1, 9);
-      return cmp(a / 100, b / 10, sign(a, b * 10), `${b / 10} = ${(b / 10).toFixed(2)}，再一位一位比`); },
-    () => cmp(...pick(MIXED)),
-    () => cmp(...pick(MIXED)),
+    () => { const a = rand(11, 99); let b = rand(1, 9);
+      if (a === b * 10) b = b === 9 ? 8 : b + 1;
+      return bigger(a / 100, b / 10, a, b * 10, `${b / 10} = ${(b / 10).toFixed(2)}，再一位一位比`); },
+    () => { const a = rand(1, 8), b = rand(1, 9 - a), ok = Math.random() < 0.5;
+      return truth(`0.${a} + 0.${b} = ${ok ? (a + b) / 10 : (a + b) / 100}`, ok, `0.${a} + 0.${b} = ${(a + b) / 10}（小數點要對齊）`); },
+    () => { const m = pick([3, 4, 6, 9]), k = rand(4, 15), ok = Math.random() < 0.5, n = m * k + (ok ? 0 : pick([1, 2]));
+      return { label: '倍數', prompt: `${n} 是 ${m} 的倍數嗎？`, left: '⭕ 是', right: '❌ 不是', answer: ok ? 'left' : 'right',
+        explain: ok ? `${m} × ${k} = ${n}` : `${m} × ${k} = ${m * k}，${n} 除以 ${m} 會有餘數`, review: `${n} 是 ${m} 的倍數嗎？` }; },
+    () => fromTable(MIXED),
+    () => fromTable(MIXED),
   ],
 };
 
 Kid.addGame({
-  id: 'math-compare', subject: 'math', engine: 'quiz', icon: '⚖️',
-  title: '比大小', desc: '左邊大？右邊大？還是一樣大？選出 ＞、＝、＜。',
+  id: 'math-sides', subject: 'math', engine: 'sides', icon: '↔️',
+  title: '左右選邊站', desc: '畫面分成左右兩邊。看完題目，身體往左或往右移動，站到答案的那一邊！',
   levels: {
-    low: { about: '100 以內的數', build: () => round(10, COMPARE.low) },
-    mid: { about: '乘法、四位數、單位', build: () => round(10, COMPARE.mid) },
-    high: { about: '分數、小數、百分率', build: () => round(10, COMPARE.high) },
+    low: { about: '比大小、單雙數', build: () => ({ title: '左右選邊站・低年級', questions: round(10, SIDES.low) }) },
+    mid: { about: '乘法對錯、比大小、單位', build: () => ({ title: '左右選邊站・中年級', questions: round(10, SIDES.mid) }) },
+    high: { about: '分數、小數、倍數', build: () => ({ title: '左右選邊站・高年級', questions: round(10, SIDES.high) }) },
   },
 });
 
-// ================================================================ 3. 數字接龍（選擇題：找規律）
-/** terms：一串數字；hide：要蓋住第幾個；rule：規律的說明 */
-function seq(terms, hide, rule, offsets) {
-  const answer = terms[hide];
-  const prompt = terms.map((t, k) => (k === hide ? '？' : t)).join('、');
-  return { label: '找出規律，「？」是多少？', prompt, big: true, review: prompt,
-    answer: String(answer), choices: options(answer, [], offsets).map(String), explain: `規律：${rule}` };
+// ================================================================ 3. 數字連連看（connect）
+// 一關：{ label, seq: 照順序要碰的數字, extras: 多出來的干擾數字, rule }
+const steps = (start, step, n) => Array.from({ length: n }, (_, k) => start + step * k);
+/** 兩個「很像但不在規律裡」的數字 */
+function decoys(seq) {
+  const out = [];
+  for (const n of shuffle(seq.flatMap((t) => [t + 1, t - 1, t + 2]))) {
+    if (n > 0 && !seq.includes(n) && !out.includes(n)) out.push(n);
+    if (out.length === 2) break;
+  }
+  return out;
 }
-const arithmetic = (start, step, n) => Array.from({ length: n }, (_, k) => start + step * k);
-const PATTERN = {
-  low: [
-    () => { const step = pick([1, 2, 5, 10]); return seq(arithmetic(rand(1, 10) * (step > 2 ? step : 1), step, 5), 4, `每次多 ${step}`, [1, 2, step, step + 1]); },
-    () => { const step = pick([1, 2]); return seq(arithmetic(rand(12, 20), -step, 5), 4, `每次少 ${step}`, [1, 2, 3]); },
-    () => { const step = pick([2, 5, 10]); return seq(arithmetic(step, step, 5), rand(1, 3), `每次多 ${step}`, [1, 2, step]); },
-  ],
-  mid: [
-    () => { const step = rand(3, 9); return seq(arithmetic(rand(1, 20), step, 6), pick([2, 3, 5]), `每次多 ${step}`, [1, 2, step, 10]); },
-    () => { const step = rand(3, 9); return seq(arithmetic(rand(60, 99), -step, 6), pick([3, 5]), `每次少 ${step}`, [1, 2, step, 10]); },
-    () => { const a = rand(1, 5); return seq(Array.from({ length: 6 }, (_, k) => a * 2 ** k), 5, '每次變成 2 倍', [a, 2, a * 8, 10]); },
-    () => { const m = rand(6, 9); return seq(arithmetic(m, m, 6), pick([3, 4, 5]), `${m} 的乘法表（每次多 ${m}）`, [1, 2, m, 10]); },
-  ],
-  high: [
-    () => { const a = rand(1, 3); return seq(Array.from({ length: 5 }, (_, k) => a * 3 ** k), 4, '每次變成 3 倍', [a * 9, 3, a * 27, 10]); },
-    () => { const s = rand(1, 3); return seq(Array.from({ length: 6 }, (_, k) => (k + s) ** 2), 5, `平方數：${s}×${s}、${s + 1}×${s + 1}、${s + 2}×${s + 2}…`, [1, 2, 4, 10]); },
-    () => { const t = [rand(1, 5)]; for (let k = 1; k < 6; k++) t.push(t[k - 1] + k); return seq(t, 5, '每次多加一點：+1、+2、+3、+4、+5', [1, 2, 3, 5]); },
-    () => { const t = [rand(1, 3), rand(1, 4)]; for (let k = 2; k < 7; k++) t.push(t[k - 1] + t[k - 2]); return seq(t, 6, '前面兩個數相加，就是下一個數', [1, 2, 3, 5]); },
-    () => { const a = pick([64, 96, 128, 160]); return seq(Array.from({ length: 5 }, (_, k) => a / 2 ** k), 4, '每次變成一半', [1, 2, 4, a / 8]); },
-    () => { const p = rand(2, 4), q = rand(5, 9); const t = [rand(1, 9)]; for (let k = 1; k < 7; k++) t.push(t[k - 1] + (k % 2 ? p : q));
-      return seq(t, 6, `輪流 +${p}、+${q}`, [1, p, q, q - p]); },
-  ],
-};
+const count = (start, n) => ({ label: `從 ${start} 開始，照順序一個一個碰`, seq: steps(start, 1, n), rule: '每次多 1' });
+const add = (start, step, n, hard) => { const seq = steps(start, step, n);
+  return { label: `從 ${start} 開始，每次加 ${step}`, seq, extras: hard ? decoys(seq) : [], rule: `每次加 ${step}` }; };
+const sub = (start, step, n, hard) => { const seq = steps(start, -step, n);
+  return { label: `從 ${start} 開始，每次減 ${step}`, seq, extras: hard ? decoys(seq) : [], rule: `每次減 ${step}` }; };
+function double(start, n) {
+  const seq = Array.from({ length: n }, (_, k) => start * 2 ** k);
+  return { label: `從 ${start} 開始，每次變成 2 倍`, seq, extras: decoys(seq), rule: '每次變成 2 倍' };
+}
 
 Kid.addGame({
-  id: 'math-pattern', subject: 'math', engine: 'quiz', icon: '🧩',
-  title: '數字接龍', desc: '數字排隊有規律！看出規律，找出不見的那個數字。',
+  id: 'math-connect', subject: 'math', engine: 'connect', icon: '🔗',
+  title: '數字連連看', desc: '畫面上散著數字泡泡。照順序（或照規律）用手一個一個碰，把它們連起來！',
   levels: {
-    low: { about: '每次多幾、少幾', build: () => round(10, PATTERN.low) },
-    mid: { about: '等差、倍數', build: () => round(10, PATTERN.mid) },
-    high: { about: '平方、倍數、輪流加', build: () => round(10, PATTERN.high) },
+    low: { about: '1→2→3 照順序', build: () => ({ title: '數字連連看・低年級',
+      boards: [count(1, 6), count(1, 8), count(rand(3, 12), 8)] }) },
+    mid: { about: '每次加 3 這種規律', build: () => ({ title: '數字連連看・中年級',
+      boards: [add(rand(1, 9), 3, 6), add(rand(1, 9), pick([2, 4, 5]), 7), sub(rand(30, 40), pick([2, 3]), 7)] }) },
+    high: { about: '加、減、倍數，還有干擾的數字', build: () => ({ title: '數字連連看・高年級',
+      boards: [add(rand(2, 9), pick([6, 7, 8, 9]), 7, true), double(rand(1, 3), 6), sub(rand(80, 99), pick([6, 7, 8, 9]), 7, true)] }) },
   },
 });
 })();

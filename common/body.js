@@ -39,6 +39,18 @@ const dist = (a, b) => (a && b ? Math.hypot((a.x - b.x) * Kid.pose.aspect, a.y -
  *   lean          上半身往哪邊歪：負的是往他自己的左邊、正的是右邊
  * 看不到需要的關節時是 null（判斷就不會過）。看不到人或上半身回傳 null。
  */
+// 跳：腳踝（看不到腳就用肩膀）比「平常的高度」高多少。平常的高度會慢慢跟著調整，所以走近、走遠沒關係
+let jumpBase = null, jumpKind = '', jumpAt = 0;
+function jumpLift(ref, kind, torso) {
+  if (!ref) return null;
+  const now = performance.now();
+  if (jumpBase === null || kind !== jumpKind || now - jumpAt > 3000) { jumpBase = ref.y; jumpKind = kind; }
+  const lift = (jumpBase - ref.y) / torso;
+  jumpBase += (ref.y - jumpBase) * Math.min(1, (now - jumpAt) / 2000);
+  jumpAt = now;
+  return lift;
+}
+
 function measure(person) {
   const j = joints(person);
   const sh = mid(j.ls, j.rs);
@@ -67,6 +79,8 @@ function measure(person) {
     overL: !!(j.lw && j.nose && j.lw.y < j.nose.y), overR: !!(j.rw && j.nose && j.rw.y < j.nose.y),
     lowL: !!(j.lw && hip && j.lw.y > hip.y), lowR: !!(j.rw && hip && j.rw.y > hip.y),
     headL: near(j.lw, j.nose, 0.55), headR: near(j.rw, j.nose, 0.55),
+    clap: near(j.lw, j.rw, 0.38),
+    jump: j.la && j.ra ? jumpLift(mid(j.la, j.ra), 'feet', torso) : jumpLift(sh, 'shoulders', torso),
     kneesTouched: !!(j.lw && j.rw && j.lw.y > kneeY - 0.3 * torso && j.rw.y > kneeY - 0.3 * torso),
     feet: j.la && j.ra && sw ? (Math.abs(j.la.x - j.ra.x) * A) / sw : null,
     thigh: thighs.length ? thighs.reduce((a, b) => a + b, 0) / thighs.length : null,
@@ -102,6 +116,10 @@ const T = {
   jackOpen: (m) => m.upL && m.upR && m.feet > 1.3,
   jackClose: (m) => T.armsDown(m) && m.feet !== null && m.feet < 1.1,
   knees: (m) => m.kneesTouched,
+  clap: (m) => m.clap && !m.headL && !m.headR,
+  jumpUp: (m) => m.jump !== null && m.jump > 0.1,
+  jumpDown: (m) => m.jump !== null && m.jump < 0.04,
+  oneLeg: (m) => m.footDiff !== null && m.footDiff > 0.22,
 };
 
 // ================================================================ 動作清單
@@ -129,12 +147,20 @@ const MOVES = {
   squats: { name: '蹲下起立', fig: { la: 'fwd', ra: 'fwd', ll: 'squat', rl: 'squat', drop: 12 }, a: T.squat, b: T.stand, tip: '屁股往後坐、蹲低，再站起來', legs: true },
   march: { name: '高抬腿', fig: { ll: 'kneeup', la: 'fwd' }, a: T.kneeL, b: T.kneeR, each: true, tip: '左腳、右腳輪流抬高，膝蓋抬到肚子', legs: true },
   jacks: { name: '開合跳', fig: { la: 'diag', ra: 'diag', ll: 'wide', rl: 'wide' }, a: T.jackOpen, b: T.jackClose, tip: '跳起來手腳打開，再跳回來合起來', legs: true },
+  // Simon Says 用的
+  clap: { name: '拍手', fig: { la: 'clap', ra: 'clap' }, test: T.clap, tip: '兩隻手在胸前合起來' },
+  kneesHold: { name: '摸膝蓋', fig: { la: 'knee', ra: 'knee', drop: 5 }, test: T.knees, tip: '彎腰，兩隻手摸膝蓋', legs: true },
+  squatHold: { name: '蹲下', fig: { la: 'fwd', ra: 'fwd', ll: 'squat', rl: 'squat', drop: 12 }, test: T.squat, tip: '屁股往後坐，蹲低', legs: true },
+  leanL: { name: '身體往左彎', fig: { lean: -11 }, test: T.leanL, tip: '上半身往左邊彎' },
+  leanR: { name: '身體往右彎', fig: { lean: 11 }, test: T.leanR, tip: '上半身往右邊彎' },
+  oneLeg: { name: '單腳站', fig: { ll: 'tree' }, test: T.oneLeg, tip: '抬起一隻腳，站穩', legs: true },
+  jump: { name: '跳', fig: { la: 'diag', ra: 'diag', drop: -7 }, a: T.jumpUp, b: T.jumpDown, tip: '原地跳起來！' },
   reach: { name: '蹲下再伸高', fig: { la: 'up', ra: 'up' }, a: T.squat, b: T.bothUp, tip: '蹲低，站起來把手伸到最高', legs: true },
 };
 
 // ================================================================ 示範小人
 const ARM = { down: [36, 50, 35, 66], up: [36, 17, 38, 2], tee: [25, 34, 9, 34], diag: [27, 23, 14, 11],
-  head: [26, 27, 43, 13], fwd: [31, 46, 22, 40], knee: [39, 54, 41, 80], low: [33, 50, 27, 64] };
+  head: [26, 27, 43, 13], clap: [32, 50, 49, 42], fwd: [31, 46, 22, 40], knee: [39, 54, 41, 80], low: [33, 50, 27, 64] };
 const LEG = { stand: [45, 90, 45, 110], wide: [36, 90, 27, 110], squat: [33, 86, 38, 110], tree: [31, 84, 45, 91], kneeup: [39, 80, 41, 98] };
 function figure(spec = {}) {
   const drop = spec.drop || 0;
@@ -161,7 +187,7 @@ function figure(spec = {}) {
 
 // ================================================================ 攝影機舞台
 /** 攝影機畫面（像照鏡子）＋上面一層畫布（骨架）＋再上面一層放按鈕和文字（overlay） */
-function createStage(extra = '') {
+function createStage(extra = '', optional = false) {      // optional：沒有攝影機也能玩（用滑鼠點），不擋住畫面
   const img = el('img', { alt: '' });
   const canvas = el('canvas');
   const overlay = el('div', { class: 'stage-ui' });
@@ -178,8 +204,8 @@ function createStage(extra = '') {
     /** 每一格都叫一次：調整畫布大小、清空、處理「沒連上」的提示。回傳畫布的寬高（像素） */
     sync() {
       const ok = Kid.pose.connected;
-      need.hidden = ok;
-      if (!ok) {
+      need.hidden = ok || optional;
+      if (!ok && !optional) {
         needText.textContent = Kid.pose.failed || !Kid.pose.on
           ? `連不到辨識服務（${Kid.pose.host}）。請先在 yolo-game-kit 按 F5 啟動，再按「重新連線」。`
           : '正在連線到辨識服務…';
@@ -245,18 +271,20 @@ function touchPoints(people, hands, feet = false) {
  *   frame({ now, dt, m, people, hands, view, stage })   開始之後每一格；m 是主角的 measure()（看不到人是 null）
  * 換頁（舞台不在畫面上了）就自己停下來。
  */
-function bodyGame(host, { title, tip, start, frame }) {
-  const stage = createStage();
+function bodyGame(host, { title, tip, start, frame, optional = false, extra = '' }) {
+  const stage = createStage(extra, optional);
   const gateBar = el('i');
+  const how = el('p', { class: 'gate-how', text: '🙌 雙手舉高 1 秒就開始' });
   const gate = el('div', { class: 'gate' },
     el('h2', { text: title }), el('p', { text: tip }),
-    el('p', { class: 'gate-how', text: '🙌 雙手舉高 1 秒就開始' }),
+    how,
     el('div', { class: 'bar' }, gateBar),
     el('button', { class: 'btn', text: '▶ 開始', onclick: () => go(performance.now()) }));
   stage.overlay.append(gate);
   host.className = 'play';
   host.replaceChildren(stage.node);
-  if (!Kid.pose.on) Kid.pose.start();
+  // optional 的遊戲：連過一次連不上就不再試（用滑鼠玩），不會每次進來都跳「連不到」
+  if (!Kid.pose.on && !(optional && Kid.pose.failed)) Kid.pose.start();
 
   let playing = false;
   let hold = 0;
@@ -280,6 +308,7 @@ function bodyGame(host, { title, tip, start, frame }) {
     if (playing) frame({ now, dt, m, people, hands, view, stage });
     else {
       stage.people(people, view);
+      if (optional) how.textContent = Kid.pose.connected ? '🙌 雙手舉高 1 秒就開始' : '🖱️ 沒有攝影機：按「開始」，用滑鼠點也可以玩';
       hold = m && T.bothUp(m) ? hold + dt : 0;
       gateBar.style.width = `${Math.min(100, hold / 8)}%`;
       if (hold >= 800) go(now);
@@ -378,12 +407,131 @@ Kid.engines.moves = (host, cfg, api) => {
   });
 };
 
+// ================================================================ 玩法：Simon Says（聽英文指令做動作）
+// cfg：{ title, tip, timeout: 每個指令最多幾秒, hintAfter: 幾秒後才給示範小人（0 是一開始就給）,
+//        steps: [{ say: 'Touch your head', zh: '摸頭', move: 動作（MOVES 的名字）, simon: false 表示這一句「沒有說 Simon says」不能做 }] }
+// simon 是 true／false 的時候會照「Simon says」的規則玩；沒寫就是單純聽指令做動作。
+const SIMON_HOLD = 500;      // 動作要維持多久才算
+const SIMON_TRAP = 4500;     // 沒有說 Simon says 的指令：撐這麼久不動就過關
+Kid.engines.simon = (host, cfg, api) => {
+  const steps = cfg.steps;
+  const log = [];
+  let i = -1, step = null, mv = null, trap = false, line = '';
+  let prog = 0, phase = 'a', count = 0, t0 = 0, saidAt = 0, score = 0, restUntil = 0, ended = false, hinted = false;
+
+  const label = el('div', { class: 'arc-label' });
+  const prompt = el('div', { class: 'arc-prompt' });
+  const top = el('div', { class: 'arc-top simon' }, label, prompt);
+  const figBox = el('div', { class: 'move-fig' });
+  const nameEl = el('div', { class: 'move-name' });
+  const card = el('div', { class: 'move-card', hidden: true }, figBox, nameEl);
+  const bar = el('i');
+  const tipEl = el('div', { class: 'move-tip' });
+  const hud = el('div', { class: 'move-hud' }, el('div', { class: 'bar' }, bar), tipEl);
+  const banner = el('div', { class: 'stage-banner', hidden: true });
+  api.progress(0, steps.length, 'Ready?');
+
+  const speak = () => { saidAt = performance.now(); Kid.speak(line, 'en-US', 0.8, true); };
+  function hint() {
+    hinted = true;
+    figBox.replaceChildren(figure(mv.fig));
+    nameEl.textContent = step.zh;
+    card.hidden = false;
+  }
+
+  function next(now) {
+    i += 1;
+    if (i >= steps.length) {
+      ended = true;
+      const good = log.filter((t) => t.startsWith('✅')).length;
+      const ratio = score / steps.length;
+      api.finish({ correct: good, total: steps.length, mistakes: [],
+        stars: ratio >= 0.85 ? 3 : ratio >= 0.5 ? 2 : 1,
+        summary: `做對 ${good} / ${steps.length} 個指令，Good job！`,
+        learned: log, learnedTitle: '🗣️ 今天聽到的英文指令' });
+      return;
+    }
+    step = steps[i];
+    mv = MOVES[step.move];
+    trap = step.simon === false;
+    line = step.simon === true ? `Simon says, ${step.say.charAt(0).toLowerCase()}${step.say.slice(1)}` : step.say;
+    prog = 0; phase = 'a'; count = 0; t0 = now; hinted = false;
+    card.hidden = true;
+    label.textContent = step.simon === undefined ? '聽指令，做動作！' : '有說「Simon says」才可以做喔！';
+    prompt.textContent = step.simon === true ? `Simon says: ${step.say}` : step.say;
+    api.progress(i, steps.length, `${i + 1} / ${steps.length}`);
+    if (!cfg.hintAfter && !trap) hint();
+    speak();
+  }
+
+  function complete(kind, now) {      // kind：'done' 做對、'safe' 沒被騙、'fooled' 被騙了、'late' 時間到
+    const good = kind === 'done' || kind === 'safe';
+    score += good ? 1 : 0;
+    const text = `${step.say}（${step.zh}）`;
+    log.push(kind === 'done' ? `✅ ${text}` : kind === 'safe' ? `✅ ${text}　沒有說 Simon says，沒被騙！`
+      : kind === 'fooled' ? `❌ ${text}　沒有說 Simon says，不能做` : `⏭️ ${text}`);
+    Kid.sound.play(good ? 'right' : kind === 'fooled' ? 'wrong' : 'pick');
+    banner.textContent = kind === 'done' ? Kid.pick(['Good job! 👍', 'Great! 🎉', 'Well done! ⭐', 'Yes! 😀'])
+      : kind === 'safe' ? 'Nice! 沒被騙 😎' : kind === 'fooled' ? "Simon didn't say! 😜" : `${step.say} = ${step.zh}`;
+    banner.classList.toggle('bad', !good);
+    banner.hidden = false;
+    if (!hinted && !trap) hint();                 // 做完（或沒做出來）都給看一次示範和中文
+    else if (trap) { nameEl.textContent = step.zh; figBox.replaceChildren(figure(mv.fig)); card.hidden = false; }
+    restUntil = now + (good ? 1600 : 3200);
+  }
+
+  bodyGame(host, {
+    title: cfg.title, tip: cfg.tip,
+    start(stage, now) { stage.overlay.append(top, card, hud, banner); next(now); },
+    frame({ now, dt, m, people, view, stage }) {
+      stage.people(people, view);
+      if (ended) return;
+      if (restUntil) {
+        if (now < restUntil) return;
+        restUntil = 0;
+        banner.hidden = true;
+        next(now);
+        return;
+      }
+      // 做到了沒有：維持的動作要撐 0.5 秒；「跳」這種要跳起來再落地一次
+      let did = false;
+      if (mv.test) {
+        const ok = !!(m && mv.test(m));
+        prog = Math.max(0, prog + (ok ? dt : -dt));
+        did = prog >= SIMON_HOLD;
+        if (!trap) bar.style.width = `${Math.min(1, prog / SIMON_HOLD) * 100}%`;
+      } else if (m) {
+        if (phase === 'a' && mv.a(m)) { phase = 'b'; count += 1; }
+        else if (phase === 'b' && mv.b(m)) phase = 'a';
+        did = count >= 1;
+      }
+      const waited = now - t0;
+      if (trap) {
+        bar.style.width = `${Math.min(1, waited / SIMON_TRAP) * 100}%`;
+        tipEl.textContent = '🤫 …';
+        if (did) complete('fooled', now);
+        else if (waited > SIMON_TRAP) complete('safe', now);
+        return;
+      }
+      if (!hinted && cfg.hintAfter && waited > cfg.hintAfter * 1000) hint();
+      tipEl.textContent = !m ? '看不到你，站到鏡頭前面'
+        : mv.legs && (!m.j.la || !m.j.ra) ? '退後一點，讓腳也入鏡'
+        : hinted ? mv.tip : '👂 Listen!';
+      if (did) complete('done', now);
+      else if (waited > (cfg.timeout || 14) * 1000) complete('late', now);
+      else if (now - saidAt > 6000) speak();        // 每 6 秒再說一次
+    },
+  });
+};
+
 // ================================================================ 選擇題的體感版：手伸過去碰答案
 const SPOTS = { 3: ['p-l', 'p-t', 'p-r'], 4: ['p-tl', 'p-tr', 'p-bl', 'p-br'] };
 const TOUCH_MS = 700;      // 手要停在答案上多久
 
 Kid.body = {
   figure, measure, tests: T, moves: MOVES,
+  /** 給別的玩法用（arcade.js）：肢體遊戲的外殼、一個人的關節座標 */
+  game: bodyGame, joints,
   /** 現在可不可以用身體作答（體感開著、而且連上了） */
   active: () => Kid.pose.connected,
   /**

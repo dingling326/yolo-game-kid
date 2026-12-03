@@ -235,6 +235,61 @@ h1, h2, h3, p { margin: 0; }
 .motion-preview img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .motion-hover { outline: 5px solid #ffd54a; outline-offset: 3px; }
 
+/* ---------- 會說話的夥伴：右下角的小視窗（chat.js） ---------- */
+.buddy-panel {
+  position: fixed; right: 16px; bottom: 16px; z-index: 35; width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--surface); border: 3px solid var(--c); box-shadow: 0 8px 30px rgba(0, 0, 0, .18); overflow: hidden;
+}
+.buddy-panel.expanded { width: min(420px, calc(100vw - 32px)); }
+.buddy-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.buddy-face { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--c-soft); font-size: 30px; line-height: 1; }
+.buddy-status { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; color: var(--c-dark); }
+.buddy-toggle { flex: none; font-size: 15px; color: var(--muted); padding: 4px 10px; border-radius: 999px; background: var(--c-soft); }
+.buddy-say { font-size: 20px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.buddy-say:empty { display: none; }
+.buddy-panel:not(.expanded) .buddy-body { display: none; }
+.buddy-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.buddy-log { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+.buddy-msg { padding: 8px 12px; border-radius: 14px; font-size: 17px; line-height: 1.4; max-width: 90%; overflow-wrap: anywhere; }
+.buddy-msg.user { align-self: flex-end; background: var(--c); color: #fff; }
+.buddy-msg.bot { align-self: flex-start; background: var(--c-soft); }
+.buddy-msg.note { align-self: center; background: none; color: var(--muted); font-size: 15px; padding: 0; }
+.buddy-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.buddy-actions button, .buddy-type button, .buddy-clear {
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; padding: 8px 6px; border-radius: 12px;
+  border: 2px solid var(--line); background: var(--surface); color: var(--text);
+}
+.buddy-actions button:hover, .buddy-type button:hover, .buddy-clear:hover { background: var(--c-soft); }
+.buddy-type { display: flex; gap: 6px; }
+.buddy-type input { flex: 1; min-width: 0; font: inherit; font-size: 17px; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); }
+.buddy-type button { padding: 8px 14px; }
+.buddy-note { font-size: 14px; color: var(--muted); }
+.buddy-error { background: #ffd54a; color: #2b2a3a; border-radius: 10px; padding: 6px 10px; font-size: 15px; font-weight: 700; }
+.buddy-clear { font-size: 15px; font-weight: 400; color: var(--muted); }
+/* 夥伴的臉：在聽（綠框）、聽到聲音（放大）、在想（搖頭）、說話（跳）、安靜（變灰） */
+.buddy-panel[data-mode="listening"] .buddy-face { box-shadow: 0 0 0 3px var(--good); }
+.buddy-panel[data-mode="hearing"] .buddy-face { box-shadow: 0 0 0 3px var(--good); animation: buddy-hear .8s ease-in-out infinite; }
+.buddy-panel[data-mode="thinking"] .buddy-face { animation: buddy-think 1s ease-in-out infinite; }
+.buddy-panel[data-mode="speaking"] .buddy-face { animation: buddy-speak .35s ease-in-out infinite alternate; }
+.buddy-panel[data-mode="muted"] .buddy-face { filter: grayscale(1); opacity: .6; }
+.buddy-panel[data-mode="muted"] .buddy-status { color: var(--muted); }
+@keyframes buddy-hear { 50% { transform: scale(1.15); } }
+@keyframes buddy-think { 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@keyframes buddy-speak { to { transform: translateY(-5px); } }
+/* 肢體遊戲進行中：只留一小條，不要擋到攝影機畫面 */
+body:has(.stage.live) .buddy-panel:not(.expanded) { width: auto; max-width: min(300px, calc(100vw - 32px)); }
+body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-say, body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-toggle,
+body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none; }
+/* 小朋友說的話需要大人注意：畫面最上面 */
+.buddy-alert {
+  position: fixed; left: 16px; right: 16px; top: 16px; z-index: 70; display: flex; align-items: center; gap: 14px;
+  padding: 14px 18px; border-radius: 16px; background: var(--bad); color: #fff; font-size: 18px; box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
+}
+.buddy-alert > div { flex: 1; min-width: 0; }
+.buddy-alert b { display: block; font-size: 22px; }
+.buddy-alert button { flex: none; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; border: 0; border-radius: 12px; padding: 10px 16px; background: #fff; color: var(--bad); }
+
 /* ---------- 小螢幕（平板直立、手機） ---------- */
 @media (max-width: 820px) {
   body { font-size: 18px; }
@@ -325,6 +380,104 @@ h1, h2, h3, p { margin: 0; }
 }
 .stage .feedback b { font-size: 20px; }
 .stage .feedback .btn.next { font-size: 18px; padding: 6px 16px; }
+
+/* ---------- 動手動身體的玩法：接球、選邊站、連連看（arcade.js） ---------- */
+.arc-field { position: absolute; inset: 0; }
+.arc-top {
+  position: absolute; left: 50%; top: 2%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 4px 26px 8px; border-radius: 22px;
+  background: rgba(255, 255, 255, .94); text-align: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); pointer-events: none;
+  z-index: 2;      /* 題目永遠看得到，泡泡從它後面掉出來 */
+}
+.arc-label { font-size: clamp(13px, 1.7vw, 18px); font-weight: 700; color: var(--muted); }
+.arc-label:empty { display: none; }
+.arc-prompt { font-size: clamp(26px, 4.6vw, 48px); font-weight: 800; line-height: 1.15; color: var(--c-dark); white-space: nowrap; }
+.arc-field.small ~ .arc-top .arc-prompt { font-size: clamp(17px, 2.7vw, 30px); }
+.arc-prompt.long { font-size: clamp(17px, 2.6vw, 28px); white-space: normal; line-height: 1.3; }
+.arc-speak {
+  position: absolute; right: -14px; top: -10px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--c); background: #fff;
+  font-size: 22px; line-height: 1; cursor: pointer; pointer-events: auto;
+}
+.arc-prompt.emoji { font-size: clamp(34px, 6vw, 62px); }
+/* 長條形的泡泡：放英文單字 */
+.ball.word { height: 12%; aspect-ratio: auto; width: auto; min-width: 16%; padding: 0 16px; border-radius: 999px; white-space: nowrap; font-size: clamp(20px, 3.4vw, 36px); }
+.ball.word.w2 { font-size: clamp(17px, 2.8vw, 30px); padding: 0 12px; }
+.ball.word.w3 { font-size: clamp(15px, 2.3vw, 25px); padding: 0 10px; }
+/* 打地鼠：字卡冒出來 */
+.ball.mole { animation: pop .35s ease-out; }
+/* 排隊：上面是格子，下面是打亂的語詞 */
+.slot-box {
+  position: absolute; height: 12%; transform: translate(-50%, -50%); border-radius: 16px; border: 4px dashed rgba(255, 255, 255, .85);
+  background: linear-gradient(to top, rgba(255, 213, 74, .85) calc(var(--p, 0) * 100%), rgba(255, 255, 255, .18) 0);
+}
+.tok-card {
+  position: absolute; height: 11%; transform: translate(-50%, -50%); padding: 0 4px; border-radius: 14px; border: 4px solid #fff;
+  background: linear-gradient(to top, #ffd54a calc(var(--p, 0) * 100%), rgba(255, 255, 255, .94) 0);
+  color: var(--text); font: inherit; font-weight: 800; line-height: 1.1; cursor: grab; touch-action: none; user-select: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35); transition: left .2s, top .2s; white-space: nowrap; overflow: hidden;
+}
+.tok-card.s1 { font-size: clamp(20px, 3.4vw, 36px); }
+.tok-card.s2 { font-size: clamp(17px, 2.8vw, 30px); }
+.tok-card.s3 { font-size: clamp(15px, 2.2vw, 24px); }
+.tok-card.s4 { font-size: clamp(12px, 1.7vw, 19px); }
+.tok-card.placed { border-color: var(--c); }
+.tok-card.held { z-index: 3; border-color: #ffd54a; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); transition: none; cursor: grabbing; }
+.tok-card.held.hand { transition: left .18s linear, top .18s linear; }
+.tok-card.right { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.tok-card.reveal { background: #fff4c7; border-color: #e0a800; }
+.tok-card.shake { animation: ball-shake .4s; }
+.tok-card:disabled { cursor: default; }
+.arc-msg {
+  position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 8px 22px; border-radius: 20px;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; text-align: center;
+  color: #fff; font-size: clamp(15px, 2vw, 20px); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); pointer-events: none;
+}
+.arc-msg b { font-size: clamp(18px, 2.6vw, 26px); }
+.arc-msg.good { background: rgba(31, 157, 99, .94); }
+.arc-msg.bad { background: rgba(210, 69, 59, .94); }
+.ball {
+  position: absolute; height: 18%; aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0; border-radius: 50%; border: 5px solid #fff;
+  background: linear-gradient(to top, #ffd54a calc(var(--p, 0) * 100%), rgba(255, 255, 255, .92) 0);
+  color: var(--text); font: inherit; font-weight: 800; line-height: 1; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+}
+.arc-field.small .ball { height: 13.5%; }
+.ball.s1 { font-size: clamp(26px, 5vw, 52px); }
+.ball.s2 { font-size: clamp(22px, 4vw, 42px); }
+.ball.s3 { font-size: clamp(17px, 2.9vw, 30px); }
+.ball.s4 { font-size: clamp(13px, 2.1vw, 22px); }
+.arc-field.small .ball.s1 { font-size: clamp(22px, 4vw, 40px); }
+.arc-field.small .ball.s2 { font-size: clamp(18px, 3vw, 32px); }
+.arc-field.small .ball.s3 { font-size: clamp(14px, 2.2vw, 24px); }
+.ball.right { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.ball.wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.ball.fade { opacity: .35; }
+.ball.hint { outline: 6px solid #ffd54a; outline-offset: 3px; animation: ball-hint 1s ease-in-out infinite; }
+.ball.shake { animation: ball-shake .4s; border-color: var(--bad); }
+@keyframes ball-hint { 50% { outline-offset: 9px; } }
+@keyframes ball-shake { 25% { margin-left: -10px; } 75% { margin-left: 10px; } }
+.side {
+  position: absolute; top: 25%; bottom: 17%; width: 36%; padding: 8px; border-radius: 28px; border: 5px solid #fff;
+  background: linear-gradient(to top, #ffd54a calc(var(--p, 0) * 100%), rgba(255, 255, 255, .82) 0);
+  color: var(--text); font: inherit; font-weight: 800; line-height: 1.2; cursor: pointer; overflow-wrap: anywhere; box-shadow: 0 6px 20px rgba(0, 0, 0, .35);
+}
+.side.left { left: 1.5%; }
+.side.right { right: 1.5%; }
+.side.s1 { font-size: clamp(34px, 7vw, 76px); }
+.side.s2 { font-size: clamp(26px, 4.6vw, 50px); }
+.side.s3 { font-size: clamp(20px, 3.2vw, 36px); }
+.side.s4 { font-size: clamp(17px, 2.8vw, 31px); }
+.side.correct { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.side.wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.side-mid {
+  position: absolute; left: 50%; top: 27%; transform: translateX(-50%); width: 23%; padding: 4px 8px; border-radius: 14px; text-align: center;
+  background: rgba(0, 0, 0, .6); color: #fff; font-size: clamp(13px, 1.7vw, 18px); font-weight: 700; pointer-events: none;
+}
+
+/* Simon Says：指令在上面中間，示範小人在左下角 */
+.arc-top.simon { max-width: 70%; }
+.arc-top.simon .arc-prompt { white-space: normal; font-size: clamp(22px, 3.8vw, 40px); }
+.arc-top.simon ~ .move-card { top: auto; bottom: 3%; width: 20%; }
+.arc-top.simon ~ .move-hud { width: 50%; }
+.stage-banner.bad { background: rgba(210, 69, 59, .94); }
 
 /* ---------- 跟著做（體操、瑜珈） ---------- */
 .move-card {
