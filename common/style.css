@@ -243,11 +243,35 @@ h1, h2, h3, p { margin: 0; }
 }
 .buddy-panel.expanded { width: min(420px, calc(100vw - 32px)); }
 .buddy-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.buddy-face { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--c-soft); font-size: 30px; line-height: 1; }
+.buddy-face { position: relative; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--c-soft); font-size: 30px; line-height: 1; }
 .buddy-status { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; color: var(--c-dark); }
 .buddy-toggle { flex: none; font-size: 15px; color: var(--muted); padding: 4px 10px; border-radius: 999px; background: var(--c-soft); }
 .buddy-say { font-size: 20px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .buddy-say:empty { display: none; }
+/* 熊熊的機器人功能（robot.js）：手勢動畫、表情、選遊戲清單 */
+.buddy-emoji { display: inline-block; transform-origin: 50% 90%; }
+.buddy-badge { position: absolute; right: -6px; top: -6px; font-size: 18px; font-style: normal; }
+.buddy-hand { position: absolute; right: -14px; bottom: -2px; font-size: 22px; font-style: normal; opacity: 0; transform-origin: 30% 90%; }
+.buddy-panel[data-act="nod"] .buddy-emoji { animation: bear-nod .5s ease-in-out 2; }
+.buddy-panel[data-act="shake"] .buddy-emoji { animation: bear-shake .4s ease-in-out 3; }
+.buddy-panel[data-act="bow"] .buddy-emoji { animation: bear-bow 1.4s ease-in-out; }
+.buddy-panel[data-act="wave"] .buddy-hand { animation: bear-wave 1.4s ease-in-out; }
+@keyframes bear-nod { 50% { transform: rotateX(35deg) translateY(4px); } }
+@keyframes bear-shake { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@keyframes bear-bow { 40%, 60% { transform: scaleY(.8) translateY(8px); } }
+@keyframes bear-wave { 0%, 100% { opacity: 0; transform: rotate(0); } 10%, 90% { opacity: 1; } 25%, 75% { transform: rotate(25deg); } 50% { transform: rotate(-15deg); } }
+@media (prefers-reduced-motion: reduce) { .buddy-panel[data-act] .buddy-emoji, .buddy-panel[data-act] .buddy-hand { animation: none; } }
+.buddy-games { overflow-y: auto; max-height: 42vh; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.buddy-games[hidden], .buddy-log[hidden] { display: none; }
+.buddy-games h3 { font-size: 16px; margin-top: 4px; }
+.buddy-game { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: var(--c-soft); }
+.buddy-game-name { flex: 1 1 130px; font-weight: 700; font-size: 16px; }
+.buddy-levels { display: flex; gap: 4px; }
+.buddy-levels button { font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; border: 2px solid var(--c); border-radius: 10px; padding: 4px 8px; background: var(--surface); color: var(--c-dark); }
+.buddy-levels button:hover, .buddy-levels button.motion-hover { background: var(--c); color: #fff; }
+.game-card.buddy-pick { outline: 6px solid #ffb020; outline-offset: 4px; }
+/* 右下的熊熊會蓋住頁面最下面：選單頁留一點空間，捲下去就看得到 */
+body:has(.buddy-panel:not([hidden])) #app:not(:has(.play)) { padding-bottom: 150px; }
 .buddy-panel:not(.expanded) .buddy-body { display: none; }
 .buddy-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .buddy-log { display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
@@ -256,6 +280,11 @@ h1, h2, h3, p { margin: 0; }
 .buddy-msg.bot { align-self: flex-start; background: var(--c-soft); }
 .buddy-msg.note { align-self: center; background: none; color: var(--muted); font-size: 15px; padding: 0; }
 .buddy-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.buddy-top { display: flex; align-items: center; gap: 8px; }
+.buddy-top .buddy-head { flex: 1; min-width: 0; }
+.buddy-games-btn { flex: none; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; border: 2px solid var(--c); border-radius: 999px; padding: 6px 12px; background: var(--c-soft); color: var(--c-dark); white-space: nowrap; }
+.buddy-games-btn:hover, .buddy-games-btn.motion-hover { background: var(--c); color: #fff; }
+body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-games-btn { display: none; }
 .buddy-actions button, .buddy-type button, .buddy-clear {
   font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; padding: 8px 6px; border-radius: 12px;
   border: 2px solid var(--line); background: var(--surface); color: var(--text);

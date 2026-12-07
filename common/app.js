@@ -52,7 +52,7 @@ function subject(id) {
   if (!s) return home();
   frame(s.id, [{ text: '首頁', href: '#/' }, { text: `${s.icon} ${s.name}` }],
     el('section', { class: 'hero small' }, el('h1', { text: `${s.icon} ${s.name}` }), el('p', { text: s.pickText || '選一個遊戲，再選你的年級' }),
-      s.body ? el('p', { class: 'body-note', text: '📷 體育遊戲要用攝影機：先在 yolo-game-kit 按 F5 啟動辨識服務。' }) : null),
+      s.body ? el('p', { class: 'body-note', text: '📷 體育遊戲要用攝影機：先按 F5 啟動辨識服務（或執行「啟動遊戲.bat」）。' }) : null),
     el('div', { class: 'game-list' }, ...Kid.games.filter((g) => g.subject === s.id).map((g) =>
       el('article', { class: 'game-card' },
         el('div', { class: 'icon', text: g.icon }),
@@ -165,5 +165,5 @@ chatBtn.onclick = () => Kid.chat.toggle();
 Kid.chat.onChange = (on) => chatBtn.classList.toggle('active', on);
 
 route();
-Kid.chat.autoStart();      // 辨識服務有開的話，夥伴跟著網頁一起出現
+Kid.chat.autoStart();      // 辨識服務有開的話，夥伴跟著網頁一起出現（也會幫忙開遊戲、接機器人）
 })();

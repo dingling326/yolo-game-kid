@@ -1,0 +1,29 @@
+{
+  // F5 啟動辨識服務，遊戲網頁會自己打開。上面的下拉選單可以換：有攝影機／示範模式（沒有攝影機）
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "啟動（自動：有攝影機就用）",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "server",
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": { "python": "${workspaceFolder}/.venv/Scripts/python.exe" },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "示範模式（沒有攝影機）",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "server",
+      "args": ["--source", "demo"],
+      "cwd": "${workspaceFolder}",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "windows": { "python": "${workspaceFolder}/.venv/Scripts/python.exe" },
+      "console": "integratedTerminal",
+      "justMyCode": true
+    }
+  ]
+}

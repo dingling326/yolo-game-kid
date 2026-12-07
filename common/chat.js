@@ -1,14 +1,17 @@
-// chat.js：會說話的夥伴「熊熊」（從 yolo-game-kit 的「小寶」搬過來，改成陪小朋友的版本）。
+// chat.js：會說話的夥伴「熊熊」（從 yolo-game-kit 的「小寶」改成陪小朋友的版本）。
 //
 //   · 辨識服務有開的話，網頁一打開熊熊就出現在右下角、開始聽（瀏覽器規定要先點過畫面，點任何地方就開始）
 //   · 小朋友說的話先比對指令（「數學」「回首頁」「再玩一次」…）；不是指令，就是在跟熊熊聊天
+//   · 熊熊也是機器人（robot.js）：「熊熊，開答案接球」「我想玩低年級的連連看」就幫你開遊戲，
+//     會點頭、揮手、鞠躬；接上真的機器人（config.json 的 robot.mode: platform）時，熊熊說的話由機器人說
+//     叫熊熊也可以叫「機器人」
 //   · 熊熊一律稱呼使用者「小朋友」；玩遊戲答題的時候只給提示，不直接說答案
 //   · 「熊熊安靜一下」就不回話；說「熊熊」再叫醒他。右上角的「🐻 熊熊」按鈕可以整個關掉（麥克風也會關）
 //   · 只有在首頁，小朋友一陣子沒說話時熊熊才會主動問一句（玩遊戲時不打擾）
 //   · 小朋友提到身體不舒服、被欺負、很害怕：畫面最上面出現「請老師或家長注意」
 //
 // 想換名字：改下面的 NAME、WAKE（叫他的時候可能被聽成的字）、FACE 就好。
-// 伺服器：yolo-game-kit 的 POST /api/chat（"audience": "kid"）。聲音在這台電腦辨識，對話不會存檔。
+// 伺服器：server/ 的 POST /api/chat（"audience": "kid"）。聲音在這台電腦辨識，對話不會存檔。
 (() => {
 'use strict';
 const Kid = window.Kid;
@@ -17,6 +20,7 @@ const API = `http://${Kid.pose.host}`;
 
 const NAME = '熊熊';
 const WAKE = ['熊熊', '小熊', '熊熊熊熊', '雄雄', '熊'];
+const CALL = ['熊熊', '小熊', '雄雄', '機器人', '機械人', '雞器人'];   // 一句話用這些開頭＝在叫熊熊做事（「熊熊，開答案接球」）
 const FACE = '🐻';
 const USER = '小朋友';         // 怎麼稱呼使用者
 
@@ -53,8 +57,10 @@ function pageText() {
 function buildUi() {
   const status = el('span', { class: 'buddy-status', text: NAME });
   const toggle = el('span', { class: 'buddy-toggle', text: '展開' });
+  const badge = el('i', { class: 'buddy-badge' });                 // 表情（機器人功能）
   const head = el('button', { class: 'buddy-head', type: 'button', 'aria-expanded': 'false' },
-    el('span', { class: 'buddy-face', text: FACE }), status, toggle);
+    el('span', { class: 'buddy-face' }, el('span', { class: 'buddy-emoji', text: FACE }), badge,
+      el('i', { class: 'buddy-hand', text: '👋' })), status, toggle);
   const say = el('div', { class: 'buddy-say' });
   const log = el('div', { class: 'buddy-log' });
   const muteBtn = el('button', { type: 'button', text: `${NAME}安靜`, onclick: () => setMuted(!st.muted, true) });
@@ -68,24 +74,43 @@ function buildUi() {
   };
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
   const error = el('p', { class: 'buddy-error', hidden: true });
+  const games = Kid.robot.menu();
+  games.hidden = true;
+  // 「選遊戲」放在最上面那一排，熊熊視窗收起來的時候也按得到
+  const gamesBtn = el('button', { type: 'button', class: 'buddy-games-btn', text: '🎮 選遊戲',
+    onclick: () => showGames(games.hidden) });
+  const robotNote = el('p', { class: 'buddy-note' });
   const body = el('div', { class: 'buddy-body' },
     log,
+    games,
     el('div', { class: 'buddy-actions' },
       el('button', { type: 'button', text: '換個話題', onclick: () => changeTopic() }),
       el('button', { type: 'button', text: '再說一次', onclick: () => { if (st.lastReply) speak(st.lastReply); } }),
       muteBtn),
     el('div', { class: 'buddy-type' }, text, el('button', { type: 'button', text: '送出', onclick: send })),
     error,
-    el('p', { class: 'buddy-note', text: `說「${NAME}安靜一下」${NAME}就不回話，說「${NAME}」再叫醒他。聲音在這台電腦辨識，對話不會存檔。` }),
+    el('p', { class: 'buddy-note', text: `說「${NAME}，開答案接球」${NAME}就幫你打開遊戲。說「${NAME}安靜一下」${NAME}就不回話，說「${NAME}」再叫醒他。聲音在這台電腦辨識，對話不會存檔。` }),
+    robotNote,
     el('button', { class: 'buddy-clear', type: 'button', text: '清除這次的對話',
       onclick: () => { st.history = []; st.log = []; st.lastReply = ''; renderLog(); greet(); } }));
-  const panel = el('section', { class: 'buddy-panel', 'aria-label': NAME, hidden: true }, head, say, body);
-  head.onclick = () => {
-    const open = panel.classList.toggle('expanded');
+  const panel = el('section', { class: 'buddy-panel', 'aria-label': NAME, hidden: true },
+    el('div', { class: 'buddy-top' }, head, gamesBtn), say, body);
+  const expand = (open) => {
+    panel.classList.toggle('expanded', open);
     head.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? '收起' : '展開';
     if (open) renderLog();
+    else showGames(false);
   };
+  head.onclick = () => expand(!panel.classList.contains('expanded'));
+  // 「選遊戲」清單和對話紀錄輪流顯示，視窗才不會太長
+  function showGames(on) {
+    games.hidden = !on;
+    log.hidden = on;
+    gamesBtn.textContent = on ? '💬 對話' : '🎮 選遊戲';
+    gamesBtn.setAttribute('aria-pressed', String(on));
+    if (on && !panel.classList.contains('expanded')) expand(true);
+  }
 
   const alertText = el('span');
   const alert = el('div', { class: 'buddy-alert', hidden: true },
@@ -93,7 +118,8 @@ function buildUi() {
     el('button', { type: 'button', text: '知道了', onclick: () => { alert.hidden = true; } }));
 
   document.body.append(panel, alert);
-  return { panel, alert, alertText, status, say, log, muteBtn, error };
+  return { panel, alert, alertText, status, say, log, muteBtn, error, badge, robotNote,
+    closeMenu: () => expand(false), openGames: () => showGames(true) };
 }
 
 function setMode(mode, status) {
@@ -133,7 +159,19 @@ function speak(text) {
   st.ui.say.textContent = text;
   st.speakUntil = performance.now() + 1500;
   setMode('speaking', NAME);
-  Kid.speak(text, /[一-鿿]/.test(text) ? 'zh-TW' : 'en-US', 1);
+  Kid.robot.say(text, /[一-鿿]/.test(text) ? 'zh-TW' : 'en-US');     // 接著真的機器人就由機器人說
+}
+
+/** 熊熊（機器人功能）自己說的話：顯示、記進對話紀錄、唸出來 */
+function sayLine(text) {
+  if (!st.on) return;
+  if (st.muted) setMuted(false);
+  st.history.push({ role: 'assistant', content: text });
+  st.history = st.history.slice(-30);
+  st.lastReply = text;
+  st.lastActivity = performance.now();
+  addLog('bot', text);
+  speak(text);
 }
 
 // ---------------------------------------------------------------- 問辨識服務（本機模型或 Claude）
@@ -156,7 +194,7 @@ async function ask(text, { hidden = false, logged = false } = {}) {
     });
     out = await res.json();
   } catch (e) {
-    out = { ok: false, error: '連不到辨識服務（yolo-game-kit 還開著嗎？）' };
+    out = { ok: false, error: '連不到辨識服務（按 F5 啟動了嗎？）' };
   }
   st.busy = false;
   if (!st.on) return;                         // 等回答的時候已經關掉了
@@ -186,10 +224,11 @@ async function ask(text, { hidden = false, logged = false } = {}) {
 // ---------------------------------------------------------------- 打招呼、換話題
 function greet() {
   st.greeted = true;
-  const hello = `${USER}你好！我是${NAME}。想玩哪一科，或是想聊天，都可以直接跟我說喔。`;
+  const hello = `${USER}你好！我是${NAME}。想玩什麼遊戲跟我說，我幫你打開；想聊天也可以喔。`;
   st.history.push({ role: 'assistant', content: hello });
   st.lastReply = hello;
   addLog('bot', hello);
+  Kid.robot.gesture('gesture.wave', 'happy');
   speak(hello);
 }
 
@@ -201,12 +240,32 @@ function changeTopic() {
   ask(`（${USER}想換個話題。請改聊「${st.lastTopic}」，用一個簡單、有趣的問題開始。）`, { hidden: true });
 }
 
-/** 不是指令的話：跟熊熊聊天（太短的雜音不算；熊熊安靜的時候不回話） */
+/** 不是指令的話：要開遊戲（「我想玩低年級的連連看」）就幫忙開，不然就跟熊熊聊天（太短的雜音不算；熊熊安靜的時候不回話） */
 function onUnhandled(text) {
   if (!st.on || st.muted) return false;
   if (text.replace(/[\s，。！？、,.!?]/g, '').length < 2) return false;
+  if (Kid.robot.understand(text)) { addLog('user', text); return true; }
   ask(text);
   return true;
+}
+
+/** 「熊熊，……」：叫熊熊做事。開遊戲、做動作就做；其他的話照平常聊天 */
+const QUIET = ['安靜一下', '安靜', '先不要說話', '閉嘴'];
+function onCalled(rest, raw) {
+  if (!st.on) return false;
+  const t = Kid.voice.norm(rest);
+  if (QUIET.some((w) => t === Kid.voice.norm(w))) { if (!st.muted) setMuted(true, true); return true; }
+  if (!t) {                                   // 只叫了名字
+    addLog('user', raw);
+    if (st.muted) { setMuted(false, true); return true; }
+    Kid.robot.gesture('gesture.wave', 'expecting');
+    sayLine(`我在！${USER}想玩什麼遊戲，還是想聊天？`);
+    Kid.voice.expect((x) => Kid.robot.understand(x, { wake: true }), 15000);
+    return true;
+  }
+  if (st.muted) setMuted(false);
+  if (Kid.robot.understand(t, { wake: true })) { addLog('user', raw); return true; }
+  return false;                               // 交給下面的指令和聊天（用整句話）
 }
 
 // ---------------------------------------------------------------- 指令（整句話差不多就是這個詞才算）
@@ -223,7 +282,8 @@ function wire() {
   if (st.wired) return;
   st.wired = true;
   const voice = Kid.voice;
-  voice.words([NAME, USER, ...Kid.SUBJECTS.map((s) => s.name), ...Kid.games.map((g) => g.title)]);
+  voice.words([NAME, USER, ...Kid.SUBJECTS.map((s) => s.name), ...Kid.games.map((g) => g.title), '低年級', '中年級', '高年級']);
+  voice.wake(CALL, onCalled);
   voice.fallback(onUnhandled);
   voice.onMode((mode, detail) => {
     if (!st.on) return;
@@ -248,11 +308,14 @@ function wire() {
     if (!btn) return false;
     btn.click();
   });
+  // 只說科目或遊戲的名字：科目→選單；遊戲→問年級（機器人功能，robot.js）
   for (const s of Kid.SUBJECTS) {
-    const titles = Kid.games.filter((g) => g.subject === s.id).map((g) => g.title);
-    const names = [s.name, ...titles];
-    voice.command(names.flatMap((n) => [n, `玩${n}`, `我要玩${n}`, `我想玩${n}`]),
-      () => go(`#/s/${s.id}`, `好，我們來玩${s.name}！選一個遊戲吧。`));
+    voice.command([s.name, `玩${s.name}`, `我要玩${s.name}`, `我想玩${s.name}`],
+      () => (st.on ? Kid.robot.openSubject(s.id) : false));
+  }
+  for (const g of Kid.games) {
+    voice.command([g.title, `玩${g.title}`, `我要玩${g.title}`, `我想玩${g.title}`, `開${g.title}`],
+      () => (st.on ? Kid.robot.open(g.id) : false));
   }
 
   window.addEventListener('hashchange', () => { st.nudges = 0; st.lastActivity = performance.now(); });
@@ -296,12 +359,14 @@ async function start(manual = false) {
   starting = false;
   if (!status || !status.chat) {
     if (manual) {
-      Kid.toast(status ? `辨識服務沒有開聊天功能（yolo-game-kit config.json 的 chat），${NAME}沒辦法說話。`
-        : `連不到辨識服務（${Kid.pose.host}）。請先在 yolo-game-kit 按 F5 啟動，再按一次「${NAME}」。`, 8000);
+      Kid.toast(status ? `辨識服務沒有開聊天功能（config.json 的 chat），${NAME}沒辦法說話。`
+        : `連不到辨識服務（${Kid.pose.host}）。請先按 F5 啟動辨識服務，再按一次「${NAME}」。`, 8000);
     }
     return;
   }
   st.ui = st.ui || buildUi();
+  Kid.robot.attach({ say: sayLine, note: showError, closeMenu: st.ui.closeMenu, panel: st.ui.panel, badge: st.ui.badge });
+  st.ui.robotNote.textContent = Kid.robot.setup(status);
   wire();
   st.on = true;
   st.hasVoice = !!status.asr;
