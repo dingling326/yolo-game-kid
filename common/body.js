@@ -3,7 +3,7 @@
 //   moves  跟著做：一個一個動作照著做。「維持幾秒」（瑜珈）或「做幾下」（體操）
 //   Kid.body.choices()  選擇題的體感版：答案變成畫面上的大泡泡，手伸過去碰 0.7 秒就是選它
 //
-// 關節資料來自 yolo-game-kit 的辨識服務（motion.js 負責連線）。
+// 關節資料來自這個專案的辨識服務 server/（motion.js 負責連線）。
 // 這裡的座標都已經「照鏡子」翻過來了：x 是螢幕上的左到右（0～1），y 是上到下（0～1）。
 // left／right 是小朋友「自己的」左右；因為像照鏡子，他的左手也在螢幕的左邊。
 (() => {
@@ -207,7 +207,7 @@ function createStage(extra = '', optional = false) {      // optional：沒有�
       need.hidden = ok || optional;
       if (!ok && !optional) {
         needText.textContent = Kid.pose.failed || !Kid.pose.on
-          ? `連不到辨識服務（${Kid.pose.host}）。請先在 yolo-game-kit 按 F5 啟動，再按「重新連線」。`
+          ? `連不到辨識服務（${Kid.pose.host}）。請先按 F5 啟動辨識服務，再按「重新連線」。`
           : '正在連線到辨識服務…';
       }
       const wantVideo = ok && Kid.pose.info?.show_video !== false;

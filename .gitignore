@@ -1,5 +1,9 @@
-# 編輯器、系統自己產生的檔案
-.vscode/
+# 編輯器、系統自己產生的檔案（.vscode 裡 F5 啟動和工作的設定要上傳，其他不要）
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/settings.json
+!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db
@@ -7,6 +11,14 @@ desktop.ini
 
 # Claude Code 個人設定
 .claude/
+
+# Python 虛擬環境（每個人自己跑 setup 產生，不要上傳）
+.venv/
+__pycache__/
+*.pyc
+
+# 金鑰（熊熊改用 Claude API 時放這裡，絕對不要上傳）
+.env
 
 # 不小心放進來的套件、暫存檔
 node_modules/

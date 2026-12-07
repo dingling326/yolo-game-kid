@@ -1,0 +1,13 @@
+# 辨識服務需要的套件（不需要 PyTorch，姿勢模型已經轉成 ONNX）
+aiohttp>=3.9
+numpy>=1.24
+# 用 contrib 版（mediapipe 需要）；不要同時裝 opencv-python，兩個會互相蓋掉
+opencv-contrib-python>=4.8
+onnxruntime>=1.17
+# 手部辨識（手指）
+mediapipe>=0.10.20
+# 語音辨識（Whisper，在這台電腦上跑）＋簡體轉繁體
+faster-whisper>=1.1
+opencc-python-reimplemented>=0.1.7
+# 熊熊的大腦改用 Claude API 時才需要（config.json 的 chat_provider: "claude"）
+anthropic>=2.0
