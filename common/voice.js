@@ -1,8 +1,10 @@
-// voice.js：用說的。麥克風一直聽，小朋友說完一句話，就送到 yolo-game-kit 的辨識服務變成文字
+// voice.js：用說的。麥克風一直聽，小朋友說完一句話，就送到辨識服務 server/ 變成文字
 // （POST /api/asr，用 Whisper，在這台電腦上跑，聲音不會傳到網路上）。
 //
 //   Kid.voice.start() / stop()          開始聽／不聽了（chat.js 的夥伴開關會呼叫，遊戲不用管）
 //   Kid.voice.command(['提示'], fn)     加一個指令：整句話差不多就是這個詞才算（「我開始學游泳」不會按到「開始」）
+//   Kid.voice.wake(['機器人'], fn)      一句話用這個詞「開頭」，整句交給 fn(後面的話, 原句)，比指令還先比對（robot.js 用）
+//   Kid.voice.expect(fn, 15000)         剛問了問題：接下來 15 秒內的下一句話先給 fn（fn 回傳 false 就照平常處理）
 //   Kid.voice.fallback(fn)              不是指令的話交給 fn（chat.js：跟夥伴聊天）
 //   Kid.voice.words(['蘋果', '香蕉'])   告訴辨識「可能會聽到這些詞」，會準很多
 //
@@ -26,6 +28,8 @@ const state = {
   on: false,
   mode: 'off',         // off／listening（聽）／hearing（有人在說）／thinking（辨識中）／error
   extraWords: [],
+  wakes: [],
+  expect: null,        // { fn, until }：剛問了問題，下一句先給 fn
   commands: [],
   fallback: null,
   onMode: null,
@@ -151,6 +155,7 @@ function toWav(chunks, rate) {
 
 function vocabulary() {
   const words = new Set(state.extraWords);
+  for (const w of state.wakes) words.add(w.words[0]);
   for (const c of state.commands) for (const p of c.phrases.slice(0, 2)) words.add(p);
   return [...words].join('、').slice(0, 280);
 }
@@ -174,9 +179,17 @@ async function recognise(chunks, rate) {
   }
 }
 
-/** 先比對指令（整句話差不多就是指令才算），不是指令就交給 fallback */
+/** 先看是不是在叫誰（「機器人，開答案接球」），再比對指令（整句話差不多就是指令才算），都不是就交給 fallback */
 function handle(text) {
   const t = norm(text);
+  for (const w of state.wakes) {
+    // 叫的詞要在句子最前面（前面最多多一個字，例如「嗨機器人」「小機器人」）
+    const word = w.words.map(norm).find((x) => { const i = t.indexOf(x); return i >= 0 && i <= 1; });
+    if (word) { state.expect = null; if (w.run(t.slice(t.indexOf(word) + word.length), text) !== false) return true; }
+  }
+  const e = state.expect;
+  state.expect = null;
+  if (e && performance.now() < e.until && e.fn(t, text) !== false) return true;
   const hit = (p) => t.length <= norm(p).length + 2 && t.includes(norm(p));
   for (const c of state.commands) {
     if (c.phrases.some(hit) && c.run(text) !== false) return true;
@@ -230,6 +243,10 @@ Kid.voice = {
   onMode(fn) { state.onMode = fn; },
   words(list) { state.extraWords = [...list]; },
   command(phrases, run) { state.commands.push({ phrases, run }); },
+  wake(words, run) { state.wakes.push({ words, run }); },
+  expect(fn, ms = 15000) { state.expect = fn ? { fn, until: performance.now() + ms } : null; },
+  /** 把文字變成好比對的樣子（去掉空白、標點、轉小寫） */
+  norm,
   fallback(fn) { state.fallback = fn; },
   /** 把一句文字當成「聽到的話」處理（打字的時候用） */
   handle,

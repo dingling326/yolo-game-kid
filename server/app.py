@@ -1,52 +1,39 @@
 """網頁伺服器（aiohttp）：
 
-  GET  /                 遊戲大廳（web/index.html）
-  GET  /games/<遊戲>/...  各遊戲的網頁
-  GET  /common/...       共用的 pose.js、ui.js、style.css
-  GET  /api/games        遊戲清單（讀 web/games/*/game.json）
-  GET  /api/status       狀態：影像來源、模型、機器人、每秒幾張
-  GET  /api/cards        圖卡清單（cards.json）
-  GET  /api/cards/<id>/marker.png  圖卡的標記圖（列印用）
-  GET  /cards/print.html 列印圖卡
+  GET  /                 國英數遊樂園（index.html）
+  GET  /common/...、/games/...  遊戲的程式和題庫
+  GET  /api/status       狀態：影像來源、模型、每秒幾張、語音辨識、聊天
   GET  /video.mjpg       攝影機畫面（MJPEG 串流）
-  GET  /ws               WebSocket：每一張畫面送一則 {"type": "pose", "people": [...], "cards": [...], "hands": [...]}，
-                         機器人動作送 {"type": "robot", ...}
-  POST /api/robot        叫機器人做事 {"action": "say", "text": "..."}
-  POST /api/chat         跟機器人聊天：送 {"messages": [...], "name": "張爺爺", "page": "圖卡問答"}，回傳 {"ok": true, "reply": "...", "alert": false}
-                         小朋友版（yolo-game-kid）多送 "audience": "kid", "bot": "夥伴的名字"
+  GET  /ws               WebSocket：每一張畫面送一則 {"type": "pose", "people": [...], "hands": [...]}；
+                         機器人做了什麼送 {"type": "robot", ...}
+  POST /api/robot        叫機器人做事 {"action": "say", "text": "..."}（動作白名單在 robot_actions.json）。
+                         只開給同一個網址的網頁（http://127.0.0.1:8800），點兩下打開的 index.html 不能叫機器人
+  POST /api/chat        跟夥伴聊天：送 {"messages": [...], "page": "答案接球", "audience": "kid", "bot": "熊熊"}，
+                         回傳 {"ok": true, "reply": "...", "alert": false}
   POST /api/asr          語音辨識：送 16 kHz 單聲道 WAV（?prompt=這頁可能會聽到的詞），回傳 {"ok": true, "text": "..."}
 
-攝影機、YOLO、圖卡辨識在背景執行緒跑，網頁伺服器在 asyncio 迴圈跑，用 call_soon_threadsafe 把結果交過來。
+攝影機、YOLO、手部辨識在背景執行緒跑，網頁伺服器在 asyncio 迴圈跑，用 call_soon_threadsafe 把結果交過來。
 """
 import asyncio
 import json
 import logging
-import mimetypes
 import re
 import threading
 import time
+import webbrowser
 from types import SimpleNamespace
 
 import cv2
 from aiohttp import web
 
 from . import asr, chat, config, hands, keypoints
-from .cards import CardDetector, DemoCards, load_cards, marker_png
 from .detector import DemoPose, YoloPose
-from .objects import CombinedCards, YoloObjects
 from .robot import MockRobot, RobotGuard, RobotRefused, make_robot
 from .sources import open_source
 
-log = logging.getLogger("pose_service")
-# Windows 的 Python 有時候不認得 webp，圖片會被當成一般檔案。aiohttp 新版有自己的一份對照表，兩邊都加
-mimetypes.add_type("image/webp", ".webp")
-try:
-    from aiohttp import web_fileresponse
-    web_fileresponse.CONTENT_TYPES.add_type("image/webp", ".webp")
-except (ImportError, AttributeError):
-    pass
-WEB = config.ROOT / "web"
-CTX = web.AppKey("ctx", SimpleNamespace)     # 伺服器的狀態：影像來源、辨識、機器人、hub
+log = logging.getLogger("server")
+WEB = config.ROOT                            # 遊戲網頁就在專案資料夾（index.html、common/、games/）
+CTX = web.AppKey("ctx", SimpleNamespace)     # 伺服器的狀態：影像來源、辨識、hub
 
 
 class Client:
@@ -84,7 +71,7 @@ class Hub:
 
 
 def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
-    """modules：其他辨識模組 {"cards": 圖卡, "hands": 手部}，結果放在訊息裡同名的欄位。要加新的辨識，加在這裡就好"""
+    """modules：其他辨識模組 {"hands": 手部}，結果放在訊息裡同名的欄位。要加新的辨識，加在這裡就好"""
     fps, prev = 0.0, time.perf_counter()
     misses = 0
     while not stop.is_set():
@@ -115,7 +102,7 @@ def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
         # 隱私模式：影像不編碼、不送出，畫面只留在這台電腦的記憶體裡
         ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70]) if show_video else (False, None)
         msg = {"type": "pose", "t": round(time.time(), 3), "fps": round(fps, 1), "w": w, "h": h,
-               "people": people, "cards": [], "hands": [], **extra}
+               "people": people, "hands": [], **extra}
         loop.call_soon_threadsafe(hub.publish, msg, buf.tobytes() if ok else None)
 
 
@@ -123,15 +110,14 @@ def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
 
 @web.middleware
 async def no_cache(request, handler):
-    """改了遊戲程式按重新整理就看得到，不會被瀏覽器快取住"""
+    """改了遊戲程式或題庫，按重新整理就看得到，不會被瀏覽器快取住"""
     resp = await handler(request)
     if not request.path.startswith(("/video", "/ws")):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
-# 別的網頁（例如直接用滑鼠點兩下打開的 yolo-game-kid，來源是 "null"）也可以用語音辨識和聊天。
-# 只開給這台電腦上的網頁，而且只開這三個網址（機器人不開）
+# 用滑鼠點兩下打開的 index.html（來源是 "null"）也可以用語音辨識和聊天。只開給這台電腦上的網頁
 CORS_PATHS = ("/api/status", "/api/asr", "/api/chat")
 CORS_ORIGIN = re.compile(r"^(null|https?://(localhost|127\.0\.0\.1)(:\d+)?)$")
 
@@ -157,22 +143,6 @@ async def index(request):
     return web.FileResponse(WEB / "index.html")
 
 
-async def games(request):
-    out = []
-    for d in sorted((WEB / "games").iterdir()):
-        meta = d / "game.json"
-        if not meta.is_file():
-            continue
-        try:
-            info = json.loads(meta.read_text(encoding="utf-8"))
-        except ValueError as e:
-            info = {"title": d.name, "description": f"game.json 格式錯誤：{e}"}
-        info.update(id=d.name, url=f"/games/{d.name}/index.html", template=d.name.startswith("_"))
-        out.append(info)
-    out.sort(key=lambda g: (g["template"], g.get("order", 99), g["id"]))
-    return web.json_response(out)
-
-
 async def status(request):
     app = request.app[CTX]
     return web.json_response({
@@ -184,20 +154,6 @@ async def status(request):
         "asr": app.asr.label if app.asr else None,
         "chat": app.chat.label if app.chat else None,
     })
-
-
-async def card_list_api(request):
-    return web.json_response(request.app[CTX].card_list)
-
-
-async def card_marker(request):
-    try:
-        card_id = int(request.match_info["id"])
-    except ValueError:
-        raise web.HTTPNotFound()
-    if card_id not in {c["id"] for c in request.app[CTX].card_list}:
-        raise web.HTTPNotFound()
-    return web.Response(body=marker_png(card_id), content_type="image/png")
 
 
 async def video(request):
@@ -226,8 +182,8 @@ async def websocket(request):
     app.hub.clients.add(client)
     await ws.send_json({"type": "hello", "names": keypoints.NAMES, "skeleton": keypoints.SKELETON,
                         "source": app.source.label, "source_kind": app.source.kind,
-                        "detector": app.detector.label, "robot": app.robot.label,
-                        "robot_mode": app.robot.mode, "modules": {k: m.label for k, m in app.modules.items()},
+                        "detector": app.detector.label, "robot": app.robot.label, "robot_mode": app.robot.mode,
+                        "modules": {k: m.label for k, m in app.modules.items()},
                         "hand_connections": hands.CONNECTIONS, "show_video": app.cfg.get("show_video", True),
                         "asr": app.asr.label if app.asr else None},
                        dumps=lambda o: json.dumps(o, ensure_ascii=False))
@@ -268,7 +224,7 @@ async def robot_api(request):
         return web.json_response({"ok": False, "error": str(e)})
     app.hub.event({"type": "robot", "ok": True, "action": action, "result": result,
                    "text": text if action == "say" else "", "robot_mode": app.robot.mode})
-    return web.json_response({"ok": True, "result": result})
+    return web.json_response({"ok": True, "result": result, "robot_mode": app.robot.mode})
 
 
 async def asr_api(request):
@@ -299,10 +255,10 @@ async def chat_api(request):
     except ValueError:
         return web.json_response({"ok": False, "error": "要送 JSON"}, status=400)
     try:
-        # 等 Claude 回答要幾秒，放到執行緒做，不卡住影像串流。對話內容不寫進紀錄
+        # 等模型回答要幾秒，放到執行緒做，不卡住影像串流。對話內容不寫進紀錄
         out = await asyncio.get_running_loop().run_in_executor(
             None, app.chat.reply, body.get("messages") or [], str(body.get("name") or ""), str(body.get("page") or ""),
-            str(body.get("audience") or ""), str(body.get("bot") or ""))
+            str(body.get("audience") or "kid"), str(body.get("bot") or ""))
     except chat.ChatUnavailable as e:
         return web.json_response({"ok": False, "error": str(e)})
     except ValueError as e:
@@ -313,19 +269,18 @@ async def chat_api(request):
     return web.json_response({"ok": True, **out})
 
 
-def build_app(cfg, source, detector, robot, notice=None, modules=None, card_list=None, asr_engine=None, chat_bot=None):
-    """modules：其他辨識模組 {"cards": ..., "hands": ...}（沒給＝只認姿勢）；card_list：圖卡清單，沒給就讀 cards.json"""
+def build_app(cfg, source, detector, notice=None, modules=None, asr_engine=None, chat_bot=None, robot=None,
+              robot_rules=None):
+    """modules：其他辨識模組 {"hands": ...}（沒給＝只認姿勢）；robot：沒給就用模擬機器人"""
     modules = modules or {}
+    robot = robot or MockRobot()
     app = web.Application(middlewares=[cors, no_cache])
-    ctx = app[CTX] = SimpleNamespace(cfg=cfg, source=source, detector=detector, robot=robot,
-                                     guard=RobotGuard(robot), notice=notice, hub=None, modules=modules, asr=asr_engine,
-                                     chat=chat_bot,
-                                     card_list=card_list if card_list is not None else load_cards())
+    ctx = app[CTX] = SimpleNamespace(cfg=cfg, source=source, detector=detector, notice=notice, hub=None,
+                                     modules=modules, asr=asr_engine, chat=chat_bot,
+                                     robot=robot, guard=RobotGuard(robot, robot_rules))
     app.router.add_get("/", index)
-    app.router.add_get("/api/games", games)
+    app.router.add_get("/index.html", index)
     app.router.add_get("/api/status", status)
-    app.router.add_get("/api/cards", card_list_api)
-    app.router.add_get("/api/cards/{id}/marker.png", card_marker)
     app.router.add_get("/video.mjpg", video)
     app.router.add_get("/ws", websocket)
     app.router.add_post("/api/robot", robot_api)
@@ -333,7 +288,6 @@ def build_app(cfg, source, detector, robot, notice=None, modules=None, card_list
     app.router.add_post("/api/chat", chat_api)
     app.router.add_static("/common", WEB / "common")
     app.router.add_static("/games", WEB / "games")
-    app.router.add_static("/cards", WEB / "cards")
 
     async def start(_app):
         ctx.hub = Hub()
@@ -360,7 +314,8 @@ def main(argv=None):
     cfg = config.load(argv)
 
     source, notice = open_source(cfg)
-    if source.kind == "demo":
+    demo = source.kind == "demo"
+    if demo:
         detector = DemoPose()
     else:
         try:
@@ -368,21 +323,7 @@ def main(argv=None):
         except Exception as e:
             source.close()
             raise SystemExit(f"載入模型失敗：{e}\n模型檔：{cfg['model']}")
-    try:
-        card_list = load_cards()
-    except (OSError, ValueError) as e:
-        source.close()
-        raise SystemExit(f"讀不到圖卡清單 cards.json：{e}")
-    demo = source.kind == "demo"
-    modules = {"cards": DemoCards(card_list) if demo else CardDetector(card_list)}
-    if cfg.get("objects_model") and not demo:
-        try:
-            yolo = YoloObjects(cfg["objects_model"], card_list, conf=cfg["objects_conf"], device=cfg["device"])
-            modules["cards"] = CombinedCards(modules["cards"], yolo)
-            if yolo.missing:
-                notice = (notice + "；" if notice else "") + f"模型的類別在 cards.json 找不到（要加 en）：{'、'.join(yolo.missing)}"
-        except Exception as e:
-            notice = (notice + "；" if notice else "") + f"自訂物件模型載入失敗：{e}"
+    modules = {}
     if cfg["hands"]:
         try:
             modules["hands"] = hands.DemoHands() if demo else hands.HandDetector(max_hands=cfg["max_hands"])
@@ -412,10 +353,14 @@ def main(argv=None):
     log.info("影像：%s｜辨識：%s｜機器人：%s", source.label,
              "、".join([detector.label] + [m.label for m in modules.values()]), robot.label)
     if not cfg["show_video"]:
-        log.info("隱私模式：網頁只看得到骨架和圖卡框，不送出影像")
+        log.info("隱私模式：網頁只看得到骨架，不送出影像")
     url = f"http://{'127.0.0.1' if cfg['host'] in ('0.0.0.0', '127.0.0.1') else cfg['host']}:{cfg['port']}"
-    print(f"\n  打開瀏覽器：{url}\n  要停止請按 Ctrl+C（或 VS Code 的紅色方塊）\n", flush=True)
-    web.run_app(build_app(cfg, source, detector, robot, notice, modules, card_list, asr_engine, chat_bot),
-                host=cfg["host"], port=cfg["port"],
-                print=None, access_log=None)
+    print(f"\n  國英數遊樂園：{url}\n  要停止請按 Ctrl+C（或 VS Code 的紅色方塊）\n", flush=True)
+
+    app = build_app(cfg, source, detector, notice, modules, asr_engine, chat_bot, robot)
+    if cfg.get("open_browser", True):
+        async def open_page(_app):
+            asyncio.get_running_loop().call_later(0.5, webbrowser.open, url)
+        app.on_startup.append(open_page)
+    web.run_app(app, host=cfg["host"], port=cfg["port"], print=None, access_log=None)
     return 0

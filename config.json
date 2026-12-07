@@ -1,0 +1,32 @@
+{
+  "host": "127.0.0.1",
+  "port": 8800,
+  "open_browser": true,
+
+  "source": "auto",
+  "camera_index": 0,
+  "width": 640,
+  "height": 480,
+
+  "model": "models/yolo11n-pose.onnx",
+  "conf": 0.5,
+  "max_people": 3,
+  "device": "auto",
+  "hands": true,
+  "max_hands": 2,
+
+  "asr": true,
+  "asr_model": "small",
+
+  "chat": true,
+  "chat_provider": "local",
+  "local_model": "qwen2.5:7b",
+
+  "show_video": true,
+
+  "robot": {
+    "mode": "mock",
+    "gateway": "http://127.0.0.1:8080",
+    "robot_id": "zenbo-01"
+  }
+}
