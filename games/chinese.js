@@ -82,7 +82,7 @@ const IDIOMS = [
 // 一題：{ label, prompt, say: 唸出來的字, cards: 字卡, answers: 要打的字, explain, review }
 function whackZhuyin() {                                   // 低年級：聽聲音、看注音，打正確的字
   return sample(ZHUYIN, 8).map(([word, zhuyin]) => ({
-    label: '聽聲音、看注音，打正確的字', prompt: zhuyin, say: word, answers: [word],
+    label: '聽聲音、看注音，打正確的字', prompt: zhuyin, say: word, answers: [word], plain: true,
     cards: shuffle([word, ...sample(ZHUYIN.filter((z) => z[0] !== word), 5).map((z) => z[0])]),
     explain: `${word} 念作 ${zhuyin}`, review: `${zhuyin} 是哪一個字？`,
   }));
@@ -102,7 +102,7 @@ function whackLookalike() {                                // 高年級：長得
   return sample(LOOKALIKE, 8).map((group) => {
     const [word, phrase] = pick(group);
     return {
-      label: '長得好像！打出（　）裡正確的字', prompt: phrase.replace(word, '（　）'), say: phrase, answers: [word],
+      label: '長得好像！打出（　）裡正確的字', prompt: phrase.replace(word, '（　）'), say: phrase, answers: [word], plain: true,
       cards: shuffle(group.map((g) => g[0])),
       explain: group.map(([w, p]) => `${p}的${w}`).slice(0, 4).join('、'), review: `${phrase.replace(word, '（　）')} 要填哪一個字？`,
     };
@@ -133,9 +133,10 @@ const otherWord = (avoid) => pick([...OPPOSITES, ...SYNONYMS].flat().filter((w) 
 function sidesZhuyin() {                                   // 低年級：字配注音、注音配字
   return sample(ZHUYIN, 10).map(([word, zhuyin]) => {
     const [w2, z2] = pick(ZHUYIN.filter((z) => z[0] !== word));
-    return coin()
+    const q = coin()
       ? either('字和注音', `「${word}」怎麼念？`, zhuyin, z2, `${word} 念作 ${zhuyin}`)
       : either('字和注音', `${zhuyin} 是哪一個字？`, word, w2, `${word} 念作 ${zhuyin}`);
+    return { ...q, plain: true };                          // 字旁邊有注音就不用想了
   });
 }
 function sidesWords() {                                    // 中年級：相近詞、相反詞

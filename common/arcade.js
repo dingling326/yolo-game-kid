@@ -203,10 +203,11 @@ Kid.engines.sides = (host, cfg, api) => {
     ui.label.textContent = q.label || '';
     ui.prompt.textContent = q.prompt;
     ui.prompt.classList.toggle('long', q.prompt.length > 9);
+    ui.prompt.classList.toggle('plain-han', !!q.plain);      // 看注音就知道答案的題目：不加注音
     ui.msg.hidden = true;
     for (const side of ['left', 'right']) {
       const node = sides[side];
-      node.className = `side ${side} ${size(String(q[side]))}`;
+      node.className = `side ${side} ${size(String(q[side]))}${q.plain ? ' plain-han' : ''}`;
       node.disabled = false;
       node.style.removeProperty('--p');
       node.firstChild.textContent = q[side];
@@ -387,8 +388,68 @@ Kid.engines.connect = (host, cfg, api) => {
 //        wide: 字卡是長條形（英文單字，最多 6 張）,
 //        questions: [{ label, prompt, emoji: 題目是圖案, say: 一開始唸出來的字, lang, after: 答完之後唸的字,
 //                      cards: [字卡], answers: [要打的字（可以不只一個）], explain, review }] }
-const HOLES = [0.17, 0.39, 0.61, 0.83].flatMap((x) => [0.34, 0.57].map((y) => [x, y]));
-const HOLES_WIDE = [0.2, 0.5, 0.8].flatMap((x) => [0.43, 0.61].map((y) => [x, y]));
+/** 字卡排成一道拱門圍在頭頂（半個橢圓），卡片之間盡量分開、不會上下疊在一起。
+ *  用舞台的像素、量卡片真的大小來排；幾種排法（照左右平均分、照弧長平均分，拱門兩腳高低不同）都算算看，
+ *  挑卡片之間空隙最大的那一種。空隙不夠就把字卡縮小一點再排。算好之後存回 0～1 的座標 */
+function archLayout(balls, field, top) {
+  field.classList.remove('small');
+  let best = archBest(balls, field, top);
+  if (best.gap < 8) {
+    field.classList.add('small');
+    const small = archBest(balls, field, top);
+    if (small.gap > best.gap) best = small;
+    else field.classList.remove('small');
+  }
+  balls.forEach((ball, k) => { ball.x = best.pos[k].x; ball.y = best.pos[k].y; place(ball); });
+}
+function archBest(balls, field, top) {
+  const box = field.getBoundingClientRect();
+  const W = box.width || 1600, H = box.height || 900;
+  const size = balls.map((b) => ({ w: b.node.offsetWidth || 0.1 * W, h: b.node.offsetHeight || 0.18 * H }));
+  const n = balls.length;
+  const maxH = Math.max(...size.map((s) => s.h));
+  const topBox = top?.getBoundingClientRect();
+  const roof = (topBox && topBox.height ? topBox.bottom - box.top : 0.2 * H) + 12 + maxH / 2;      // 最上面那張卡不能碰到題目
+  const left = size[0].w / 2 + 0.015 * W, right = W - size[n - 1].w / 2 - 0.015 * W;
+  const cx = (left + right) / 2, half = (right - left) / 2;
+  const cy = Math.min(0.68 * H, 0.84 * H - maxH / 2);                    // 拱門的腳，下面留給答對答錯的訊息
+  const b = Math.max(0.15 * H, cy - roof);
+  /** 兩張卡之間的空隙（左右或上下有一邊分開就算分開）；最小的那個就是這個排法的分數 */
+  const gapOf = (pos) => {
+    let g = Infinity;
+    for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) {
+      const dx = Math.abs(pos[i].x - pos[j].x) - (size[i].w + size[j].w) / 2;
+      const dy = Math.abs(pos[i].y - pos[j].y) - (size[i].h + size[j].h) / 2;
+      g = Math.min(g, Math.max(dx, dy));
+    }
+    return g;
+  };
+  let best = { gap: -Infinity, pos: null };
+  for (const deg of [40, 30, 20, 10, 0]) {           // 拱門兩腳的角度：越小腳越低、越像半圓
+    const t0 = (deg * Math.PI) / 180;
+    const a = half / Math.cos(t0);
+    const yAt = (x) => cy - b * Math.sqrt(Math.max(0, 1 - ((x - cx) / a) ** 2));
+    // 一、照左右平均分
+    const byX = balls.map((_, k) => { const x = n === 1 ? cx : left + ((right - left) * k) / (n - 1); return { x, y: yAt(x) }; });
+    // 二、照弧長平均分
+    const pts = [];
+    let len = 0;
+    for (let k = 0; k <= 200; k += 1) {
+      const t = Math.PI - t0 - ((Math.PI - 2 * t0) * k) / 200;
+      const p = { x: cx + a * Math.cos(t), y: cy - b * Math.sin(t) };
+      if (pts.length) len += Math.hypot(p.x - pts[pts.length - 1].x, p.y - pts[pts.length - 1].y);
+      pts.push({ ...p, s: len });
+    }
+    const at = (s) => pts.find((p) => p.s >= s - 1e-6) || pts[pts.length - 1];
+    const byArc = balls.map((_, k) => at(n === 1 ? len / 2 : (len * k) / (n - 1)));
+    for (const pos of [byX, byArc]) {
+      const gap = gapOf(pos);
+      if (gap > best.gap + 0.5) best = { gap, pos };
+    }
+  }
+  return { gap: best.gap, pos: best.pos.map((p) => ({ x: p.x / W, y: p.y / H })) };
+}
+
 Kid.engines.whack = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
@@ -409,12 +470,14 @@ Kid.engines.whack = (host, cfg, api) => {
     ui.label.textContent = q.label;
     ui.prompt.textContent = q.prompt;
     ui.prompt.classList.toggle('emoji', !!q.emoji);
+    ui.prompt.classList.toggle('plain-han', !!q.plain);      // 看注音就知道答案的題目：字卡不加注音
+    field.classList.toggle('plain-han', !!q.plain);
     ui.msg.hidden = true;
     again.hidden = !q.say;
-    const cells = Kid.sample(cfg.wide ? HOLES_WIDE : HOLES, q.cards.length);
-    balls = q.cards.map((c, k) => makeBall(c, cells[k][0], cells[k][1], (b) => tap(b), cfg.wide));
+    balls = q.cards.map((c) => makeBall(c, 0.5, 0.5, (b) => tap(b), cfg.wide));
     for (const b of balls) b.node.classList.add('mole');
     field.replaceChildren(...balls.map((b) => b.node));
+    archLayout(balls, field, ui.top);
     state = 'play';
     t0 = performance.now();
     api.later(say, 350);

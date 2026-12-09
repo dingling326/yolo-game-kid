@@ -12,9 +12,17 @@
   <a class="home" href="#/" title="回首頁">🏠</a>
   <div class="crumb" id="crumb"></div>
   <div class="stars-total" id="stars-total" title="目前拿到的星星">⭐ 0</div>
-  <button class="icon-btn" id="btn-sound" title="聲音開關">🔊</button>
-  <button class="icon-btn wide" id="btn-chat" title="會說話的夥伴：用說的聊天、請熊熊幫你開遊戲（要先按 F5 啟動辨識服務）">🐻 熊熊</button>
-  <button class="icon-btn wide" id="btn-motion" title="用攝影機、舉手來玩（要先按 F5 啟動辨識服務）">🖐️ 體感</button>
+  <div class="settings">
+    <button class="icon-btn settings-btn" id="btn-settings" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu" title="設定">⚙️ 設定</button>
+    <div class="settings-menu" id="settings-menu" hidden>
+      <h3>設定</h3>
+      <button class="set-row" id="set-zhuyin" type="button" role="switch"><span class="set-icon">ㄅ</span><span class="set-text"><b>注音</b><small>國字旁邊加上注音</small></span><span class="switch plain-han"></span></button>
+      <button class="set-row" id="set-sound" type="button" role="switch"><span class="set-icon">🔊</span><span class="set-text"><b>聲音</b><small>音效和念題目</small></span><span class="switch plain-han"></span></button>
+      <button class="set-row" id="set-chat" type="button" role="switch"><span class="set-icon">🐻</span><span class="set-text"><b>熊熊</b><small>會說話的夥伴，也能幫你開遊戲</small></span><span class="switch plain-han"></span></button>
+      <button class="set-row" id="set-motion" type="button" role="switch"><span class="set-icon">🖐️</span><span class="set-text"><b>體感</b><small>用攝影機、舉手來選</small></span><span class="switch plain-han"></span></button>
+      <p class="set-note">熊熊和體感要先按 F5 啟動辨識服務（或執行「啟動遊戲.bat」）</p>
+    </div>
+  </div>
 </header>
 
 <main id="app"></main>

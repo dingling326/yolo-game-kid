@@ -3,7 +3,7 @@
 //
 //   · 「熊熊，開答案接球」「我想玩低年級的數字連連看」「熊熊，數學」→ 熊熊幫你打開（沒說年級會問）
 //   · 「熊熊，鞠躬／揮手／點頭／搖頭」「熊熊，回首頁」「熊熊，你選一個」
-//   · 熊熊視窗裡的「🎮 選遊戲」：點年級就開
+//   · 沒有麥克風：在熊熊視窗用打字的，一樣的句子
 //
 // 機器人在哪裡動：
 //   · 用 F5 打開的網頁（http://127.0.0.1:8800）：經過辨識服務的 POST /api/robot。
@@ -234,17 +234,6 @@ function understand(t, { wake = false } = {}) {
   return false;
 }
 
-// ---------------------------------------------------------------- 熊熊視窗裡的「選遊戲」清單
-function menu() {
-  return el('div', { class: 'buddy-games' }, ...Kid.SUBJECTS.flatMap((s) => [
-    el('h3', { text: `${s.icon} ${s.name}` }),
-    ...Kid.games.filter((g) => g.subject === s.id).map((g) => el('div', { class: 'buddy-game', 'data-subject': s.id },
-      el('span', { class: 'buddy-game-name', text: `${g.icon} ${g.title}` }),
-      el('span', { class: 'buddy-levels' }, ...Kid.levelsOf(s.id).map((l, i) =>
-        el('button', { type: 'button', text: l.name, title: g.levels[l.id]?.about || '', onclick: () => openGame(g, i) }))))),
-  ]));
-}
-
 // ---------------------------------------------------------------- 給熊熊用的
 Kid.robot = {
   /** host：熊熊給的 { say(text), note(text), closeMenu(), panel, badge } */
@@ -261,7 +250,6 @@ Kid.robot = {
   understand,
   say,
   gesture,
-  menu,
   /** 請熊熊開某個遊戲（gameId，等級 0／1／2；沒給等級就問） */
   open(gameId, level = -1) {
     const g = Kid.games.find((x) => x.id === gameId);

@@ -74,15 +74,9 @@ function buildUi() {
   };
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
   const error = el('p', { class: 'buddy-error', hidden: true });
-  const games = Kid.robot.menu();
-  games.hidden = true;
-  // 「選遊戲」放在最上面那一排，熊熊視窗收起來的時候也按得到
-  const gamesBtn = el('button', { type: 'button', class: 'buddy-games-btn', text: '🎮 選遊戲',
-    onclick: () => showGames(games.hidden) });
   const robotNote = el('p', { class: 'buddy-note' });
   const body = el('div', { class: 'buddy-body' },
     log,
-    games,
     el('div', { class: 'buddy-actions' },
       el('button', { type: 'button', text: '換個話題', onclick: () => changeTopic() }),
       el('button', { type: 'button', text: '再說一次', onclick: () => { if (st.lastReply) speak(st.lastReply); } }),
@@ -94,23 +88,14 @@ function buildUi() {
     el('button', { class: 'buddy-clear', type: 'button', text: '清除這次的對話',
       onclick: () => { st.history = []; st.log = []; st.lastReply = ''; renderLog(); greet(); } }));
   const panel = el('section', { class: 'buddy-panel', 'aria-label': NAME, hidden: true },
-    el('div', { class: 'buddy-top' }, head, gamesBtn), say, body);
+    head, say, body);      // 選遊戲用說的（或打字）：「熊熊，開答案接球」
   const expand = (open) => {
     panel.classList.toggle('expanded', open);
     head.setAttribute('aria-expanded', String(open));
     toggle.textContent = open ? '收起' : '展開';
     if (open) renderLog();
-    else showGames(false);
   };
   head.onclick = () => expand(!panel.classList.contains('expanded'));
-  // 「選遊戲」清單和對話紀錄輪流顯示，視窗才不會太長
-  function showGames(on) {
-    games.hidden = !on;
-    log.hidden = on;
-    gamesBtn.textContent = on ? '💬 對話' : '🎮 選遊戲';
-    gamesBtn.setAttribute('aria-pressed', String(on));
-    if (on && !panel.classList.contains('expanded')) expand(true);
-  }
 
   const alertText = el('span');
   const alert = el('div', { class: 'buddy-alert', hidden: true },
@@ -119,7 +104,8 @@ function buildUi() {
 
   document.body.append(panel, alert);
   return { panel, alert, alertText, status, say, log, muteBtn, error, badge, robotNote,
-    closeMenu: () => expand(false), openGames: () => showGames(true) };
+    // 熊熊開遊戲時把視窗收起來，畫面才看得到；但小朋友是用打字的（游標在輸入框），就留著讓他接著打年級
+    closeMenu: () => { if (!panel.contains(document.activeElement)) expand(false); } };
 }
 
 function setMode(mode, status) {

@@ -150,19 +150,51 @@ Kid.toast = (text, ms = 5000) => {
   toastTimer = setTimeout(() => { toast.hidden = true; }, ms);
 };
 
-const soundBtn = document.getElementById('btn-sound');
-const drawSound = () => { soundBtn.textContent = Kid.sound.on ? '🔊' : '🔇'; };
-soundBtn.onclick = () => { if (!Kid.sound.toggle()) Kid.hush(); drawSound(); };
-drawSound();
+// ---------------------------------------------------------------- 設定（右上 ⚙️）：注音、聲音、熊熊、體感
+const settingsBtn = document.getElementById('btn-settings');
+const settingsMenu = document.getElementById('settings-menu');
+const openSettings = (open) => {
+  settingsMenu.hidden = !open;
+  settingsBtn.setAttribute('aria-expanded', String(open));
+  settingsBtn.classList.toggle('active', open);
+};
+settingsBtn.onclick = (e) => { e.stopPropagation(); openSettings(settingsMenu.hidden); };
+document.addEventListener('click', (e) => { if (!settingsMenu.hidden && !e.target.closest('.settings')) openSettings(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !settingsMenu.hidden) { openSettings(false); settingsBtn.focus(); } });
+window.addEventListener('hashchange', () => openSettings(false));
 
-const motionBtn = document.getElementById('btn-motion');
-motionBtn.onclick = () => Kid.motion.toggle();
-Kid.motion.onChange = (on) => motionBtn.classList.toggle('active', on);
+/** 一個開關：按了就 flip()，畫面照 on() 顯示「開／關」 */
+function setting(id, on, flip) {
+  const row = document.getElementById(id);
+  const draw = () => {
+    const v = !!on();
+    row.classList.toggle('on', v);
+    row.setAttribute('aria-checked', String(v));
+    row.querySelector('.switch').textContent = v ? '開' : '關';
+  };
+  row.onclick = () => { flip(); draw(); };
+  draw();
+  return draw;
+}
 
-const chatBtn = document.getElementById('btn-chat');
-chatBtn.textContent = `${Kid.chat.face} ${Kid.chat.name}`;
-chatBtn.onclick = () => Kid.chat.toggle();
-Kid.chat.onChange = (on) => chatBtn.classList.toggle('active', on);
+// 注音：預設打開，記在這台電腦（看注音就知道答案的題目會自己拿掉，見 .plain-han）
+const zhuyinOn = () => Kid.store.get('zhuyin', true);
+const applyZhuyin = () => document.body.classList.toggle('zhuyin', zhuyinOn());
+applyZhuyin();
+setting('set-zhuyin', zhuyinOn, () => { Kid.store.set('zhuyin', !zhuyinOn()); applyZhuyin(); });
+
+setting('set-sound', () => Kid.sound.on, () => { if (!Kid.sound.toggle()) Kid.hush(); });
+
+const chatRow = document.getElementById('set-chat');
+chatRow.querySelector('.set-icon').textContent = Kid.chat.face;
+chatRow.querySelector('b').textContent = Kid.chat.name;
+let chatOn = false;
+const drawChat = setting('set-chat', () => chatOn, () => Kid.chat.toggle());
+Kid.chat.onChange = (on) => { chatOn = on; drawChat(); };
+
+let motionOn = false;
+const drawMotion = setting('set-motion', () => motionOn, () => Kid.motion.toggle());
+Kid.motion.onChange = (on) => { motionOn = on; drawMotion(); };
 
 route();
 Kid.chat.autoStart();      // 辨識服務有開的話，夥伴跟著網頁一起出現（也會幫忙開遊戲、接機器人）
