@@ -293,6 +293,16 @@ h1, h2, h3, p { margin: 0; }
 .buddy-toggle { flex: none; font-size: 15px; color: var(--muted); padding: 4px 10px; border-radius: 999px; background: var(--c-soft); }
 .buddy-say { font-size: 20px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .buddy-say:empty { display: none; }
+.buddy-saybox { display: flex; flex-direction: column; gap: 4px; }
+.buddy-saybox:has(.buddy-say:empty) { display: none; }
+.buddy-say-toggle {
+  position: relative; align-self: flex-end; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  border: 0; border-radius: 999px; padding: 3px 12px; background: var(--c-soft); color: var(--muted);
+}
+.buddy-say-toggle:hover, .buddy-say-toggle.motion-hover { background: color-mix(in srgb, var(--c) 22%, #fff); color: var(--c-dark); }
+.buddy-panel.say-folded .buddy-say { display: none; }
+.buddy-panel.say-folded .buddy-say-toggle { align-self: stretch; color: var(--c-dark); }
+.buddy-say-toggle.new::after { content: ""; position: absolute; right: 6px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
 /* 熊熊的機器人功能（robot.js）：手勢動畫、表情 */
 .buddy-emoji { display: inline-block; transform-origin: 50% 90%; }
 .buddy-badge { position: absolute; right: -6px; top: -6px; font-size: 18px; font-style: normal; }
@@ -340,7 +350,7 @@ body:has(.buddy-panel:not([hidden])) #app:not(:has(.play)) { padding-bottom: 150
 @keyframes buddy-speak { to { transform: translateY(-5px); } }
 /* 肢體遊戲進行中：只留一小條，不要擋到攝影機畫面 */
 body:has(.stage.live) .buddy-panel:not(.expanded) { width: auto; max-width: min(300px, calc(100vw - 32px)); }
-body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-say, body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-toggle,
+body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-saybox, body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-toggle,
 body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none; }
 /* 小朋友說的話需要大人注意：畫面最上面 */
 .buddy-alert {
@@ -547,7 +557,15 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
 }
 .figure { color: var(--c-dark); }
 .figure svg { display: block; width: 78%; margin: 0 auto; }
-.move-name { font-size: clamp(18px, 2.6vw, 28px); font-weight: 800; line-height: 1.25; }
+.move-pic { display: block; width: 100%; height: auto; border-radius: 14px; }      /* 瑜珈：熊熊示範圖（games/img/yoga） */
+.move-pic.flip { transform: scaleX(-1); }
+.move-name { font-size: clamp(18px, 2.6vw, 28px); font-weight: 800; line-height: 1.25; white-space: nowrap; }      /* 動作名稱不換行 */
+/* 有示範圖：卡片寬度固定，名字太長就縮小（--w／--wz 是名字有幾個字寬，見 body.js 的 setName） */
+.move-card:has(.move-fig:not([hidden])) { container-type: inline-size; }
+.move-card:has(.move-fig:not([hidden])) .move-name { font-size: min(clamp(18px, 2.6vw, 28px), calc(100cqi / (var(--w, 4) + .3))); }
+body.zhuyin .move-card:has(.move-fig:not([hidden])) .move-name { font-size: min(clamp(18px, 2.6vw, 28px), calc(100cqi / (var(--wz, 6) + .3))); }
+/* 沒有示範圖（體操中度、高強度）：卡片跟著名字變寬 */
+.move-card:has(.move-fig[hidden]) { width: auto; max-width: 70%; padding: 8px 20px; }
 .move-hud {
   position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); width: 66%; padding: 8px 20px 12px; border-radius: 20px;
   background: rgba(0, 0, 0, .6); color: #fff; text-align: center; display: flex; flex-direction: column; gap: 6px;

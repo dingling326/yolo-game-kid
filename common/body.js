@@ -158,6 +158,21 @@ const MOVES = {
   reach: { name: '蹲下再伸高', fig: { la: 'up', ra: 'up' }, a: T.squat, b: T.bothUp, tip: '蹲低，站起來把手伸到最高', legs: true },
 };
 
+// ================================================================ 動作名稱：一行放完，不換行
+/** 寫上動作名稱，並算出它大約多寬（以字的大小為單位），CSS 用來把字縮小到放得下：
+ *  --w：沒有注音（國字、全形符號 1 個字寬，英文數字約半個）；--wz：有注音（國字多出注音，約 1.5 個字寬） */
+function setName(node, text) {
+  let w = 0, wz = 0;
+  for (const ch of String(text)) {
+    const han = /[\u3400-\u9fff\uf900-\ufaff]/.test(ch), wide = han || /[\u3000-\u303f\uff00-\uffef]/.test(ch);
+    w += wide ? 1 : 0.55;
+    wz += han ? 1.5 : wide ? 1 : 0.55;
+  }
+  node.textContent = text;
+  node.style.setProperty('--w', w.toFixed(2));
+  node.style.setProperty('--wz', wz.toFixed(2));
+}
+
 // ================================================================ 示範小人
 const ARM = { down: [36, 50, 35, 66], up: [36, 17, 38, 2], tee: [25, 34, 9, 34], diag: [27, 23, 14, 11],
   head: [26, 27, 43, 13], clap: [32, 50, 49, 42], fwd: [31, 46, 22, 40], knee: [39, 54, 41, 80], low: [33, 50, 27, 64] };
@@ -352,8 +367,13 @@ Kid.engines.moves = (host, cfg, api) => {
     mv = MOVES[step.move];
     label = step.name || mv.name;
     prog = 0; count = 0; phase = 'a'; t0 = now;
-    figBox.replaceChildren(figure(mv.fig));
-    nameEl.textContent = label;
+    // 有圖（瑜珈的熊熊）就放圖，沒有就畫示範小人；flip：左右相反（同一張圖給左邊、右邊用）
+    // cfg.demo === false：不放示範（只寫動作名稱）
+    figBox.replaceChildren(cfg.demo === false ? '' : step.img
+      ? el('img', { class: `move-pic${step.flip ? ' flip' : ''}`, src: step.img, alt: label })
+      : figure(mv.fig));
+    figBox.hidden = cfg.demo === false;
+    setName(nameEl, label);
     api.progress(i, steps.length, `動作 ${i + 1} / ${steps.length}`);
     Kid.speak(label, 'zh-TW', 1);
   }
@@ -435,7 +455,7 @@ Kid.engines.simon = (host, cfg, api) => {
   function hint() {
     hinted = true;
     figBox.replaceChildren(figure(mv.fig));
-    nameEl.textContent = step.zh;
+    setName(nameEl, step.zh);
     card.hidden = false;
   }
 
@@ -476,7 +496,7 @@ Kid.engines.simon = (host, cfg, api) => {
     banner.classList.toggle('bad', !good);
     banner.hidden = false;
     if (!hinted && !trap) hint();                 // 做完（或沒做出來）都給看一次示範和中文
-    else if (trap) { nameEl.textContent = step.zh; figBox.replaceChildren(figure(mv.fig)); card.hidden = false; }
+    else if (trap) { setName(nameEl, step.zh); figBox.replaceChildren(figure(mv.fig)); card.hidden = false; }
     restUntil = now + (good ? 1600 : 3200);
   }
 

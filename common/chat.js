@@ -62,6 +62,9 @@ function buildUi() {
     el('span', { class: 'buddy-face' }, el('span', { class: 'buddy-emoji', text: FACE }), badge,
       el('i', { class: 'buddy-hand', text: '👋' })), status, toggle);
   const say = el('div', { class: 'buddy-say' });
+  // 熊熊說的話可以收起來（記在這台電腦）；收起來時有新的話，按鈕會亮一個小點
+  const sayToggle = el('button', { class: 'buddy-say-toggle', type: 'button', onclick: () => foldSay(!panel.classList.contains('say-folded')) });
+  const sayBox = el('div', { class: 'buddy-saybox' }, say, sayToggle);
   const log = el('div', { class: 'buddy-log' });
   const muteBtn = el('button', { type: 'button', text: `${NAME}安靜`, onclick: () => setMuted(!st.muted, true) });
   const text = el('input', { type: 'text', maxlength: '200', placeholder: '也可以用打字的', 'aria-label': `打字跟${NAME}說話` });
@@ -88,7 +91,7 @@ function buildUi() {
     el('button', { class: 'buddy-clear', type: 'button', text: '清除這次的對話',
       onclick: () => { st.history = []; st.log = []; st.lastReply = ''; renderLog(); greet(); } }));
   const panel = el('section', { class: 'buddy-panel', 'aria-label': NAME, hidden: true },
-    head, say, body);      // 選遊戲用說的（或打字）：「熊熊，開答案接球」
+    head, sayBox, body);      // 選遊戲用說的（或打字）：「熊熊，開答案接球」
   const expand = (open) => {
     panel.classList.toggle('expanded', open);
     head.setAttribute('aria-expanded', String(open));
@@ -96,6 +99,14 @@ function buildUi() {
     if (open) renderLog();
   };
   head.onclick = () => expand(!panel.classList.contains('expanded'));
+  function foldSay(folded) {
+    panel.classList.toggle('say-folded', folded);
+    sayToggle.setAttribute('aria-expanded', String(!folded));
+    sayToggle.textContent = folded ? `💬 看${NAME}說的話` : '︿ 收起';
+    if (!folded) sayToggle.classList.remove('new');
+    Kid.store.set('buddySayFolded', folded);
+  }
+  foldSay(Kid.store.get('buddySayFolded', false));
 
   const alertText = el('span');
   const alert = el('div', { class: 'buddy-alert', hidden: true },
@@ -103,7 +114,7 @@ function buildUi() {
     el('button', { type: 'button', text: '知道了', onclick: () => { alert.hidden = true; } }));
 
   document.body.append(panel, alert);
-  return { panel, alert, alertText, status, say, log, muteBtn, error, badge, robotNote,
+  return { panel, alert, alertText, status, say, sayToggle, log, muteBtn, error, badge, robotNote,
     // 熊熊開遊戲時把視窗收起來，畫面才看得到；但小朋友是用打字的（游標在輸入框），就留著讓他接著打年級
     closeMenu: () => { if (!panel.contains(document.activeElement)) expand(false); } };
 }
@@ -143,6 +154,7 @@ function setMuted(on, announce = false) {
 // ---------------------------------------------------------------- 說話（用瀏覽器內建的語音；關掉右上角的聲音就只顯示文字）
 function speak(text) {
   st.ui.say.textContent = text;
+  if (st.ui.panel.classList.contains('say-folded')) st.ui.sayToggle.classList.add('new');      // 收起來了：提醒有新的話
   st.speakUntil = performance.now() + 1500;
   setMode('speaking', NAME);
   Kid.robot.say(text, /[一-鿿]/.test(text) ? 'zh-TW' : 'en-US');     // 接著真的機器人就由機器人說
