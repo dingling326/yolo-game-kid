@@ -417,6 +417,13 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
 .gate h2, .stage-need h2 { font-size: 28px; color: var(--c-dark); }
 .gate p, .stage-need p { color: var(--muted); font-size: 18px; }
 .gate .gate-how { color: var(--text); font-size: 24px; font-weight: 800; }
+.gate .gate-intro { color: var(--c-dark); font-size: clamp(24px, 3.4vw, 36px); font-weight: 800; line-height: 1.5; }
+.gate-count {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1.6em; height: 1.6em; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(255, 255, 255, .95); color: var(--c-dark); box-shadow: 0 10px 40px rgba(0, 0, 0, .4);
+  font-size: clamp(90px, 18vw, 180px); font-weight: 800; line-height: 1; animation: count-pop .5s ease-out;
+}
+@keyframes count-pop { from { transform: translate(-50%, -50%) scale(.3); opacity: 0; } 70% { transform: translate(-50%, -50%) scale(1.15); } }
 .gate .bar { width: 70%; background: #eee3cc; }
 .gate .bar > i { background: var(--c); }
 .stage-banner {

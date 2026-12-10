@@ -84,14 +84,21 @@ function dwell() {
   };
 }
 
-/** 上面的題目列、下面的訊息 */
-function hud() {
-  const label = el('div', { class: 'arc-label' });
+/** 每一題都一樣的說明（都沒寫就用 fallback）：開局介紹時放在畫面中間，遊戲開始後上面就不再顯示。每題不一樣就回傳 '' */
+function sharedLabel(list, fallback = '') {
+  const labels = new Set(list.map((q) => q.label || fallback));
+  return labels.size === 1 ? [...labels][0] : '';
+}
+
+/** 上面的題目列、下面的訊息。list／fallback：見 sharedLabel() */
+function hud(list = [], fallback = '') {
+  const intro = sharedLabel(list, fallback);
+  const label = el('div', { class: 'arc-label', hidden: !!intro });
   const prompt = el('div', { class: 'arc-prompt' });
   const top = el('div', { class: 'arc-top' }, label, prompt);
   const msg = el('div', { class: 'arc-msg', hidden: true });
   return {
-    top, msg, label, prompt,
+    top, msg, label, prompt, intro,
     say(kind, title, detail) {
       msg.className = `arc-msg ${kind}`;
       msg.replaceChildren(el('b', { text: title }), detail ? el('span', { text: detail }) : '');
@@ -108,7 +115,7 @@ const NEAR = '站在鏡頭前面，上半身看得到就可以；旁邊的椅子
 Kid.engines.catch = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
-  const ui = hud();
+  const ui = hud(qs, '舉手接住正確的答案！');
   const field = el('div', { class: 'arc-field' });
   const hold = dwell();
   let i = -1, q = null, balls = [], correct = 0, state = 'idle', pauseUntil = 0, ended = false, saidAt = 0;
@@ -159,7 +166,7 @@ Kid.engines.catch = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade',
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, dt, people, hands, view, stage }) {
       stage.people(people, view);
@@ -188,7 +195,7 @@ Kid.engines.catch = (host, cfg, api) => {
 Kid.engines.sides = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
-  const ui = hud();
+  const ui = hud(qs);
   const panel = (side) => el('button', { class: `side ${side}`, type: 'button', onclick: () => choose(side) }, el('span'));
   const sides = { left: panel('left'), right: panel('right') };
   const middle = el('div', { class: 'side-mid', text: '⬅ 站過去選 ➡' });
@@ -249,7 +256,7 @@ Kid.engines.sides = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || '站在鏡頭正前方的中間，退後一點，左右兩邊都留一步的空間。', optional: true, extra: 'arcade',
+    title: cfg.title, tip: cfg.tip || '站在鏡頭正前方的中間，退後一點，左右兩邊都留一步的空間。', optional: true, extra: 'arcade', intro: ui.intro,
     start(stage) { stage.overlay.append(sides.left, sides.right, middle, ui.top, ui.msg); next(); },
     frame({ now, dt, people, view, stage }) {
       stage.people(people, view, []);
@@ -285,7 +292,7 @@ const COLS = [0.14, 0.32, 0.5, 0.68, 0.86];
 const ROWS = [0.26, 0.4, 0.54];
 Kid.engines.connect = (host, cfg, api) => {
   const boards = cfg.boards;
-  const ui = hud();
+  const ui = hud(cfg.boards);
   const field = el('div', { class: 'arc-field small' });
   const hold = dwell();
   const log = [];
@@ -357,7 +364,7 @@ Kid.engines.connect = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade',
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, people, hands, view, stage }) {
       // 已經連到的泡泡，用線連起來
@@ -453,7 +460,7 @@ function archBest(balls, field, top) {
 Kid.engines.whack = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
-  const ui = hud();
+  const ui = hud(qs);
   const field = el('div', { class: 'arc-field' });
   const hold = dwell();
   let i = -1, q = null, balls = [], left = 0, wrongs = 0, correct = 0, state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
@@ -526,7 +533,7 @@ Kid.engines.whack = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade',
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, people, hands, view, stage }) {
       stage.people(people, view);
@@ -548,7 +555,7 @@ const DROP_MS = 400;
 Kid.engines.line = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
-  const ui = hud();
+  const ui = hud(qs);
   const field = el('div', { class: 'arc-field' });
   const grab = dwell();
   let stageNode = null;
@@ -720,7 +727,7 @@ Kid.engines.line = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR + '碰一下語詞它就會黏在手上，帶到上面的格子放下。', optional: true, extra: 'arcade',
+    title: cfg.title, tip: cfg.tip || NEAR + '碰一下語詞它就會黏在手上，帶到上面的格子放下。', optional: true, extra: 'arcade', intro: ui.intro,
     start(stage) { stageNode = stage.node; stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, dt, people, hands, view, stage }) {
       stage.people(people, view);

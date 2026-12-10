@@ -290,34 +290,49 @@ function touchPoints(people, hands, feet = false) {
   return pts;
 }
 
+const INTRO_MS = 5000;      // 遊戲介紹在畫面中間停幾秒
+const COUNT_FROM = 3;       // 介紹完倒數 3、2、1 才開始
+
 /**
- * 肢體遊戲共用的外殼：舞台、開始前的畫面（雙手舉高 1 秒或按「開始」）、每一格的迴圈。
+ * 肢體遊戲共用的外殼：舞台、開始前的畫面（介紹 5 秒 → 倒數 3 秒，也可以按「馬上開始」跳到倒數）、每一格的迴圈。
+ *   intro                     這個遊戲怎麼玩（大字，放在介紹的中間；遊戲開始後上面就不再顯示）
  *   start(stage, now)         開始的那一刻
  *   frame({ now, dt, m, people, hands, view, stage })   開始之後每一格；m 是主角的 measure()（看不到人是 null）
  * 換頁（舞台不在畫面上了）就自己停下來。
  */
-function bodyGame(host, { title, tip, start, frame, optional = false, extra = '' }) {
+function bodyGame(host, { title, tip, intro = '', start, frame, optional = false, extra = '' }) {
   const stage = createStage(extra, optional);
   const gateBar = el('i');
-  const how = el('p', { class: 'gate-how', text: '🙌 雙手舉高 1 秒就開始' });
+  const skip = el('button', { class: 'btn', text: '▶ 馬上開始', onclick: () => countdown(performance.now()) });
   const gate = el('div', { class: 'gate' },
-    el('h2', { text: title }), el('p', { text: tip }),
-    how,
+    el('h2', { text: title }),
+    intro ? el('p', { class: 'gate-intro', text: intro }) : null,
+    el('p', { text: tip }),
     el('div', { class: 'bar' }, gateBar),
-    el('button', { class: 'btn', text: '▶ 開始', onclick: () => go(performance.now()) }));
+    skip);
+  const count = el('div', { class: 'gate-count' });
   stage.overlay.append(gate);
+  if (intro) Kid.speak(intro, 'zh-TW', 1);
   host.className = 'play';
   host.replaceChildren(stage.node);
   // optional 的遊戲：連過一次連不上就不再試（用滑鼠玩），不會每次進來都跳「連不到」
   if (!Kid.pose.on && !(optional && Kid.pose.failed)) Kid.pose.start();
 
   let playing = false;
-  let hold = 0;
   let last = performance.now();
+  const shownAt = last;
+  let countAt = 0;           // 開始倒數的時間（0＝還在看介紹）
+  let shown = 0;             // 倒數現在顯示的數字
+  function countdown(now) {
+    if (countAt) return;
+    countAt = now;
+    gate.remove();
+    stage.overlay.append(count);
+  }
   function go(now) {
     if (playing) return;
     playing = true;
-    gate.remove();
+    count.remove();
     start(stage, now);
   }
   function loop(now) {
@@ -333,10 +348,21 @@ function bodyGame(host, { title, tip, start, frame, optional = false, extra = ''
     if (playing) frame({ now, dt, m, people, hands, view, stage });
     else {
       stage.people(people, view);
-      if (optional) how.textContent = Kid.pose.connected ? '🙌 雙手舉高 1 秒就開始' : '🖱️ 沒有攝影機：按「開始」，用滑鼠點也可以玩';
-      hold = m && T.bothUp(m) ? hold + dt : 0;
-      gateBar.style.width = `${Math.min(100, hold / 8)}%`;
-      if (hold >= 800) go(now);
+      if (!countAt) {
+        gateBar.style.width = `${Math.min(100, ((now - shownAt) / INTRO_MS) * 100)}%`;
+        if (now - shownAt >= INTRO_MS) countdown(now);
+      } else {
+        const left = COUNT_FROM - Math.floor((now - countAt) / 1000);
+        if (left <= 0) go(now);
+        else if (left !== shown) {
+          shown = left;
+          count.textContent = String(left);
+          count.style.animation = 'none';
+          void count.offsetWidth;          // 重新播放放大的動畫
+          count.style.animation = '';
+          Kid.sound.play('pick');
+        }
+      }
     }
     requestAnimationFrame(loop);
   }
