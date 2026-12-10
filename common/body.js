@@ -201,6 +201,11 @@ function figure(spec = {}) {
 }
 
 // ================================================================ 攝影機舞台
+// 舞台的比例可能跟攝影機不一樣（遊戲畫面佔滿頁首下面的空間）：攝影機畫面「裁切填滿」（object-fit: cover，置中）。
+// 辨識出來的座標是攝影機畫面的 0～1，要放到舞台上（畫骨架、碰東西）先用 toStage() 換算。
+const fit = { sx: 1, sy: 1 };
+/** 攝影機畫面的座標（0～1，已經照鏡子翻過）→ 舞台上的座標（0～1；被裁掉的地方會小於 0 或大於 1） */
+const toStage = (x, y) => ({ x: (x - 0.5) * fit.sx + 0.5, y: (y - 0.5) * fit.sy + 0.5 });
 /** 攝影機畫面（像照鏡子）＋上面一層畫布（骨架）＋再上面一層放按鈕和文字（overlay） */
 function createStage(extra = '', optional = false) {      // optional：沒有攝影機也能玩（用滑鼠點），不擋住畫面
   const img = el('img', { alt: '' });
@@ -231,6 +236,11 @@ function createStage(extra = '', optional = false) {      // optional：沒有�
       video = wantVideo;
       const w = Math.round(canvas.clientWidth * devicePixelRatio);
       const h = Math.round(canvas.clientHeight * devicePixelRatio);
+      if (w && h) {                              // 舞台比攝影機寬：上下裁掉；比較窄：左右裁掉
+        const s = w / h, a = Kid.pose.aspect || 4 / 3;
+        fit.sx = s > a ? 1 : a / s;
+        fit.sy = s > a ? s / a : 1;
+      }
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       ctx.clearRect(0, 0, w, h);
@@ -241,20 +251,20 @@ function createStage(extra = '', optional = false) {      // optional：沒有�
       const u = devicePixelRatio;
       ctx.lineCap = 'round';
       for (const person of people) {
-        const kp = person.kp;
+        const kp = person.kp.map((k) => { const p = toStage(1 - k[0], k[1]); return [p.x, p.y, k[2]]; });      // 換成舞台座標（鏡子翻過）
         ctx.lineWidth = 5 * u;
         ctx.strokeStyle = 'rgba(255, 255, 255, .75)';
         for (const [a, b] of BONES) {
           if (kp[a][2] < 0.3 || kp[b][2] < 0.3) continue;
           ctx.beginPath();
-          ctx.moveTo((1 - kp[a][0]) * w, kp[a][1] * h);
-          ctx.lineTo((1 - kp[b][0]) * w, kp[b][1] * h);
+          ctx.moveTo(kp[a][0] * w, kp[a][1] * h);
+          ctx.lineTo(kp[b][0] * w, kp[b][1] * h);
           ctx.stroke();
         }
         for (const i of hot) {
           if (kp[i][2] < 0.3) continue;
           ctx.beginPath();
-          ctx.arc((1 - kp[i][0]) * w, kp[i][1] * h, 15 * u, 0, Math.PI * 2);
+          ctx.arc(kp[i][0] * w, kp[i][1] * h, 15 * u, 0, Math.PI * 2);
           ctx.fillStyle = '#ffd54a';
           ctx.fill();
           ctx.lineWidth = 3 * u;
@@ -273,10 +283,10 @@ function touchPoints(people, hands, feet = false) {
   for (const person of people) {
     for (const i of feet ? [9, 10, 15, 16] : [9, 10]) {
       const p = person.kp[i];
-      if (p && p[2] >= 0.3) pts.push({ x: 1 - p[0], y: p[1] });
+      if (p && p[2] >= 0.3) pts.push(toStage(1 - p[0], p[1]));
     }
   }
-  for (const hand of hands) if (hand.kp?.[8]) pts.push({ x: 1 - hand.kp[8][0], y: hand.kp[8][1] });
+  for (const hand of hands) if (hand.kp?.[8]) pts.push(toStage(1 - hand.kp[8][0], hand.kp[8][1]));
   return pts;
 }
 
@@ -552,6 +562,8 @@ Kid.body = {
   figure, measure, tests: T, moves: MOVES,
   /** 給別的玩法用（arcade.js）：肢體遊戲的外殼、一個人的關節座標 */
   game: bodyGame, joints,
+  /** 攝影機畫面的座標 → 舞台座標（舞台被裁切填滿的時候要換算） */
+  toStage,
   /** 現在可不可以用身體作答（體感開著、而且連上了） */
   active: () => Kid.pose.connected,
   /**

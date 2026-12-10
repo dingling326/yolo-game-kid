@@ -75,11 +75,14 @@ function play(gameId, levelId) {
   const bar = el('i');
   const count = el('span', { class: 'count' });
   const host = el('div', { class: 'play' });
+  // 遊戲畫面佔滿頁首下面的空間（style.css）；最左邊的按鈕可以把頁首收起來，只留進度條和遊戲畫面
   frame(s.id, [{ text: '首頁', href: '#/' }, { text: `${s.icon} ${s.name}`, href: `#/s/${s.id}` }, { text: g.title }],
     el('div', { class: 'play-head' },
+      navBtn,
       el('span', { class: 'chip', text: `${level.icon} ${level.name}` }),
       el('div', { class: 'progress' }, bar),
-      count),
+      count,
+      fullBtn),
     host);
 
   const mine = session;
@@ -130,6 +133,32 @@ function showResult(g, level, r) {
         el('a', { class: 'btn ghost', href: `#/s/${s.id}`, text: '換個遊戲' })),
       ...review));
 }
+
+// ---------------------------------------------------------------- 玩遊戲時收起頁首（記在這台電腦；只有遊戲頁會收，選單頁一定看得到）
+const navBtn = el('button', { class: 'icon-btn nav-btn', type: 'button', onclick: () => { Kid.store.set('navHidden', !Kid.store.get('navHidden', false)); drawNav(); } });
+function drawNav() {
+  const hidden = Kid.store.get('navHidden', false);
+  document.body.classList.toggle('nav-hidden', hidden);
+  navBtn.textContent = hidden ? '☰' : '︿';
+  navBtn.title = hidden ? '打開上面的選單（首頁、設定）' : '收起上面的選單，遊戲畫面更大';
+  navBtn.setAttribute('aria-pressed', String(hidden));
+}
+drawNav();
+
+// ---------------------------------------------------------------- 全螢幕：自己按才切換（遊戲那一列的 ⛶、設定裡的「全螢幕」），Esc 也可以離開
+const canFull = !!document.fullscreenEnabled;
+const isFull = () => !!document.fullscreenElement;
+function toggleFull() {
+  if (isFull()) document.exitFullscreen().catch(() => {});
+  else if (canFull) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => Kid.toast('這個瀏覽器不能切換全螢幕，可以按 F11'));
+}
+const fullBtn = el('button', { class: 'icon-btn full-btn', type: 'button', onclick: toggleFull });
+function drawFull() {
+  fullBtn.textContent = isFull() ? '🗗' : '⛶';
+  fullBtn.title = isFull() ? '離開全螢幕（Esc）' : '全螢幕';
+  fullBtn.hidden = !canFull;
+}
+drawFull();
 
 // ---------------------------------------------------------------- 換頁
 function route() {
@@ -191,6 +220,10 @@ chatRow.querySelector('b').textContent = Kid.chat.name;
 let chatOn = false;
 const drawChat = setting('set-chat', () => chatOn, () => Kid.chat.toggle());
 Kid.chat.onChange = (on) => { chatOn = on; drawChat(); };
+
+const drawFullRow = setting('set-full', isFull, toggleFull);
+document.getElementById('set-full').hidden = !canFull;
+document.addEventListener('fullscreenchange', () => { drawFull(); drawFullRow(); });
 
 let motionOn = false;
 const drawMotion = setting('set-motion', () => motionOn, () => Kid.motion.toggle());

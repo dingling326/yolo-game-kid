@@ -143,6 +143,15 @@ h1, h2, h3, p { margin: 0; }
 .progress > i { display: block; height: 100%; width: 0; background: var(--c); border-radius: 999px; transition: width .3s; }
 .count { color: var(--muted); font-weight: 700; white-space: nowrap; }
 .play { display: flex; flex-direction: column; gap: 16px; }
+/* 玩遊戲的時候：遊戲畫面把頁首下面的空間佔滿（攝影機畫面裁切填滿，不變形，見 body.js 的 fit）；
+   body.nav-hidden 再把頁首收起來，只留進度條和遊戲畫面 */
+body:has(#app > .play) { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+body:has(#app > .play) #app { flex: 1; min-height: 0; width: 100%; max-width: none; display: flex; flex-direction: column; padding: 10px 16px 12px; }
+body:has(#app > .play) .play-head { margin-bottom: 10px; }
+body:has(#app > .play) .play { flex: 1; min-height: 0; }
+body:has(#app > .play) .stage { flex: 1; width: 100%; min-height: 0; aspect-ratio: auto; }
+body.nav-hidden:has(#app > .play) .topbar { display: none; }
+.play-head .nav-btn, .play-head .full-btn { flex: none; display: grid; place-items: center; font-size: 20px; }
 
 .q-card {
   background: var(--surface); border-radius: var(--radius); border: 3px solid var(--line);
@@ -395,7 +404,7 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
 .play.compact { gap: 10px; }
 .play.compact .stage { --stage-off: 300px; }
 .stage > img, .stage > canvas, .stage-ui { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stage > img { object-fit: fill; transform: scaleX(-1); }
+.stage > img { object-fit: cover; transform: scaleX(-1); }      /* 畫面比例跟攝影機不一樣：裁切填滿（座標換算見 body.js 的 fit） */
 .stage > img:not([src]) { display: none; }
 .stage .bar { height: 14px; border-radius: 999px; background: rgba(255, 255, 255, .3); overflow: hidden; }
 .stage .bar > i { display: block; height: 100%; width: 0; background: #ffd54a; border-radius: 999px; }

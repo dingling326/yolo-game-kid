@@ -18,7 +18,7 @@ const FLOOR = 0.78;        // 接球：泡泡掉到這裡就不見了（0 是最
 const STAND_MS = 1000;     // 選邊站：站在那一邊多久算選好
 const LEFT = 0.38, RIGHT = 0.62;      // 選邊站：身體中心的 x 小於 LEFT 是左邊、大於 RIGHT 是右邊
 
-/** 舉起來的手：每個人的手腕（比屁股高才算）、手部辨識的食指尖。座標 0～1，已經照鏡子翻過來 */
+/** 舉起來的手：每個人的手腕（比屁股高才算）、手部辨識的食指尖。舞台座標 0～1，已經照鏡子翻過來 */
 function raisedPoints(people, hands, slack = 0.03) {
   const pts = [];
   let line = people.length ? 0 : 1;
@@ -29,12 +29,12 @@ function raisedPoints(people, hands, slack = 0.03) {
     line = Math.max(line, hipY);
     for (const i of [9, 10]) {
       const p = kp[i];
-      if (p && p[2] >= 0.3 && p[1] < hipY - slack) pts.push({ x: 1 - p[0], y: p[1] });
+      if (p && p[2] >= 0.3 && p[1] < hipY - slack) pts.push(Kid.body.toStage(1 - p[0], p[1]));
     }
   }
   for (const hand of hands) {
     const p = hand.kp?.[8];
-    if (p && p[1] < line - slack) pts.push({ x: 1 - p[0], y: p[1] });
+    if (p && p[1] < line - slack) pts.push(Kid.body.toStage(1 - p[0], p[1]));
   }
   return pts;
 }
