@@ -298,9 +298,10 @@ const COUNT_FROM = 3;       // 介紹完倒數 3、2、1 才開始
  *   intro                     這個遊戲怎麼玩（大字，放在介紹的中間；遊戲開始後上面就不再顯示）
  *   start(stage, now)         開始的那一刻
  *   frame({ now, dt, m, people, hands, view, stage })   開始之後每一格；m 是主角的 measure()（看不到人是 null）
+ *   idle(stage, people, hands, view)   開始前每一格要畫什麼（預設畫骨架；用手玩的遊戲只畫手）
  * 換頁（舞台不在畫面上了）就自己停下來。
  */
-function bodyGame(host, { title, tip, intro = '', start, frame, optional = false, extra = '' }) {
+function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, optional = false, extra = '' }) {
   const stage = createStage(extra, optional);
   const gateBar = el('i');
   const skip = el('button', { class: 'btn', text: '▶ 馬上開始', onclick: () => countdown(performance.now()) });
@@ -347,7 +348,8 @@ function bodyGame(host, { title, tip, intro = '', start, frame, optional = false
     const m = people[0] ? measure(people[0]) : null;
     if (playing) frame({ now, dt, m, people, hands, view, stage });
     else {
-      stage.people(people, view);
+      if (idle) idle(stage, people, hands, view);
+      else stage.people(people, view);
       if (!countAt) {
         gateBar.style.width = `${Math.min(100, ((now - shownAt) / INTRO_MS) * 100)}%`;
         if (now - shownAt >= INTRO_MS) countdown(now);

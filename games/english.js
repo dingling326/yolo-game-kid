@@ -1,4 +1,4 @@
-// 英文的三個遊戲：都是「動手動身體」的玩法。要加單字：在下面的清單多寫幾行就可以，不用改程式。
+// 英文的三個遊戲：圖卡配對、接球用手玩（只看手掌），Simon Says 用身體做動作。要加單字：在下面的清單多寫幾行就可以，不用改程式。
 // 發音用瀏覽器內建的語音（Web Speech API），不用上網。
 (() => {
 'use strict';
@@ -86,7 +86,7 @@ const listenRound = (level, showPicture) => sample(SPELL[level], 8).map(([w, emo
 
 Kid.addGame({
   id: 'en-listen', subject: 'english', engine: 'catch', icon: '🎧',
-  title: '聽音辨字接球', desc: '電腦念一個單字，泡泡從天上掉下來。舉手接住拼對的那一顆！',
+  title: '聽音辨字接球', desc: '電腦念一個單字，泡泡從天上掉下來。用手接住拼對的那一顆！',
   levels: {
     low: { about: '3 個字母，有圖片提示', build: () => ({ title: '聽音辨字接球・低年級', wide: true, fall: 12, questions: listenRound('low', true) }) },
     mid: { about: '4～5 個字母，有圖片提示', build: () => ({ title: '聽音辨字接球・中年級', wide: true, fall: 12, questions: listenRound('mid', true) }) },

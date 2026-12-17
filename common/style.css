@@ -288,6 +288,13 @@ body.nav-hidden:has(#app > .play) .topbar { display: none; }
 }
 .motion-preview img { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .motion-hover { outline: 5px solid #ffd54a; outline-offset: 3px; }
+/* 用手玩的遊戲（arcade.js）：舞台上食指尖的位置，樣子跟首頁的游標一樣 */
+.hand-mark {
+  position: absolute; z-index: 10; width: 64px; height: 64px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  display: grid; place-items: center; background: rgba(255, 213, 74, .6); box-shadow: 0 0 0 4px #fff, 0 4px 18px rgba(0, 0, 0, .35);
+}
+.hand-mark span { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: #fff; font-size: 26px; }
+.hand-mark[hidden] { display: none; }
 
 /* ---------- 會說話的夥伴：右下角的小視窗（chat.js） ---------- */
 .buddy-panel {
