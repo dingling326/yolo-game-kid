@@ -1,12 +1,12 @@
-// arcade.js：三種「動手動身體」的玩法（數學用）。有攝影機就用身體玩；沒有攝影機，用滑鼠或手指點也可以。
+// arcade.js：國英數的「動手」玩法。有攝影機就用手玩（跟首頁一樣只看手掌）；沒有攝影機，用滑鼠或手指點也可以。
 //
-//   catch    答案接球：題目在上面，答案泡泡從天而降，舉手去接（打）正確的那一顆
-//   sides    左右選邊站：畫面分左右兩邊，身體移到答案的那一邊，站 1 秒就是選它
+//   catch    答案接球：題目在上面，答案泡泡從天而降，用手去接（打）正確的那一顆
+//   sides    左右選邊站：畫面分左右兩邊，身體移到答案的那一邊，站 1 秒就是選它（這個看身體，不看手）
 //   connect  數字連連看：畫面上散著數字泡泡，照順序（或照規律）一個一個用手碰
 //   whack    打地鼠：畫面上有很多字卡，聽聲音（或看提示），用手打正確的字
 //   line     排隊：用手抓住語詞（碰 0.3 秒就黏在手上），拖到上面的格子放下，排成一句話
 //
-// 手要「舉起來」（比屁股高）才算，垂在身體旁邊的手不會亂碰到。
+// 選邊站以外只用手部辨識的食指尖（跟首頁的 🖐️ 游標一樣），不看身體；辨識服務沒開手部辨識時，才退回用舉起來的手腕。
 // 攝影機舞台、開始畫面是 body.js 的 Kid.body.game()。
 (() => {
 'use strict';
@@ -37,6 +37,35 @@ function raisedPoints(people, hands, slack = 0.03) {
     if (p && p[1] < line - slack) pts.push(Kid.body.toStage(1 - p[0], p[1]));
   }
   return pts;
+}
+
+/** 有沒有用手部辨識（辨識服務的 hello 有 hands 模組） */
+const handMode = () => !!Kid.pose.info?.modules?.hands;
+
+/** 手的位置：只看手部辨識的食指尖，跟首頁的游標一樣。舞台座標 0～1，已經照鏡子翻過來。
+ *  手部辨識沒開：退回用舉起來的手腕（slack 同 raisedPoints） */
+function handPoints(people, hands, slack) {
+  if (!handMode()) return raisedPoints(people, [], slack);
+  return hands.filter((h) => h.kp?.[8]).map((h) => Kid.body.toStage(1 - h.kp[8][0], h.kp[8][1]));
+}
+
+/** 畫手：用手玩的遊戲不畫骨架，只在食指尖放一個跟首頁一樣的 🖐️ 游標（浮在按鈕上面，才不會被泡泡、字卡蓋住）。
+ *  手部辨識沒開：照舊畫骨架 */
+const marks = new WeakMap();      // 每個舞台自己的 🖐️（幾隻手就幾個）
+function drawHands(stage, people, hands, view) {
+  const pool = marks.get(stage) || [];
+  marks.set(stage, pool);
+  const pts = handMode() ? handPoints(people, hands) : [];
+  if (!handMode()) stage.people(people, view);
+  while (pool.length < pts.length) {
+    const mark = el('div', { class: 'hand-mark' }, el('span', { text: '🖐️' }));
+    stage.overlay.append(mark);
+    pool.push(mark);
+  }
+  pool.forEach((mark, k) => {
+    mark.hidden = k >= pts.length;
+    if (!mark.hidden) { mark.style.left = `${pts[k].x * 100}%`; mark.style.top = `${pts[k].y * 100}%`; }
+  });
 }
 
 /** 泡泡：圓形的按鈕，中心在 (x, y)。用滑鼠點也可以 */
@@ -107,7 +136,7 @@ function hud(list = [], fallback = '') {
   };
 }
 
-const NEAR = '站在鏡頭前面，上半身看得到就可以；旁邊的椅子、書包先移開。';
+const NEAR = '坐或站在鏡頭前面，把手舉到鏡頭看得到的地方；用食指去碰。';
 
 // ================================================================ 答案接球
 // cfg：{ title, tip, fall: 泡泡掉一個畫面高要幾秒, wide: 泡泡是長條形（英文單字）,
@@ -115,7 +144,7 @@ const NEAR = '站在鏡頭前面，上半身看得到就可以；旁邊的椅子
 Kid.engines.catch = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
-  const ui = hud(qs, '舉手接住正確的答案！');
+  const ui = hud(qs, '用手接住正確的答案！');
   const field = el('div', { class: 'arc-field' });
   const hold = dwell();
   let i = -1, q = null, balls = [], correct = 0, state = 'idle', pauseUntil = 0, ended = false, saidAt = 0;
@@ -128,7 +157,7 @@ Kid.engines.catch = (host, cfg, api) => {
     if (i >= qs.length) { ended = true; api.finish({ correct, total: qs.length, mistakes }); return; }
     q = qs[i];
     api.progress(i, qs.length);
-    ui.label.textContent = q.label || '舉手接住正確的答案！';
+    ui.label.textContent = q.label || '用手接住正確的答案！';
     ui.prompt.textContent = q.prompt;
     ui.msg.hidden = true;
     again.hidden = !q.say;
@@ -166,10 +195,10 @@ Kid.engines.catch = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, dt, people, hands, view, stage }) {
-      stage.people(people, view);
+      drawHands(stage, people, hands, view);
       if (ended) return;
       if (state === 'pause') { if (now >= pauseUntil) next(); return; }
       if (state !== 'fall') return;
@@ -184,7 +213,7 @@ Kid.engines.catch = (host, cfg, api) => {
           if (b.text === q.answer) { settle(false, null); return; }
         }
       }
-      const got = hold(touched(balls.filter((b) => b.y > 0.02), raisedPoints(people, hands), stage), now);
+      const got = hold(touched(balls.filter((b) => b.y > 0.02), handPoints(people, hands), stage), now);
       if (got) hit(got);
     },
   });
@@ -288,15 +317,161 @@ Kid.engines.sides = (host, cfg, api) => {
 
 // ================================================================ 數字連連看
 // cfg：{ title, tip, timeout: 一關最多幾秒, boards: [{ label, seq: [照順序要碰的數字], extras: [多出來的干擾數字], rule }] }
-const COLS = [0.14, 0.32, 0.5, 0.68, 0.86];
-const ROWS = [0.26, 0.4, 0.54];
+/** 照順序連起來會變成的簡單圖形。path：像 SVG 的路徑（0～1，y 往下；L 直線、Q／C 曲線，Z 接回起點），照連的順序畫；
+ *  w：寬是高的幾倍；keep：不能拉寬；flip：可以左右翻過來。每個角都放一顆泡泡，數字比角多的時候，平均放在線上 */
+const SHAPES = [
+  // 直線的
+  { name: '三角形', emoji: '🔺', w: 1.45, path: 'M .5 0 L 1 1 L 0 1 Z' },
+  { name: '正方形', emoji: '🟩', w: 1, keep: true, path: 'M 0 0 L 1 0 L 1 1 L 0 1 Z' },
+  { name: '長方形', w: 2, path: 'M 0 0 L 1 0 L 1 1 L 0 1 Z' },
+  { name: '菱形', emoji: '🔷', w: 1.5, path: 'M .5 0 L 1 .5 L .5 1 L 0 .5 Z' },
+  { name: '梯形', w: 1.8, path: 'M .25 0 L .75 0 L 1 1 L 0 1 Z' },
+  { name: '六邊形', w: 1.7, path: 'M .25 0 L .75 0 L 1 .5 L .75 1 L .25 1 L 0 .5 Z' },
+  { name: '房子', emoji: '🏠', w: 1.4, path: 'M 0 1 L 0 .45 L .5 0 L 1 .45 L 1 1 Z' },
+  { name: '鑽石', emoji: '💎', w: 1.7, path: 'M .25 0 L .75 0 L 1 .38 L .5 1 L 0 .38 Z' },
+  { name: '帆船', emoji: '⛵', w: 1.6, flip: true, path: 'M .2 1 L 0 .6 L .45 .6 L .45 0 L 1 .6 L .8 1 Z' },
+  { name: '皇冠', emoji: '👑', w: 1.6, path: 'M 0 1 L 0 .1 L .27 .55 L .5 0 L .73 .55 L 1 .1 L 1 1 Z' },
+  { name: '高山', emoji: '⛰️', w: 2.6, flip: true, path: 'M 0 1 L .25 .15 L .45 .7 L .7 0 L 1 1' },
+  // 彎彎的
+  { name: '圓形', emoji: '⭕', w: 1, keep: true, path: 'M .5 0 C .78 0 1 .22 1 .5 C 1 .78 .78 1 .5 1 C .22 1 0 .78 0 .5 C 0 .22 .22 0 .5 0 Z' },
+  { name: '愛心', emoji: '❤️', w: 1.2, path: 'M .5 1 C .2 .78 0 .55 0 .3 C 0 .02 .38 -.04 .5 .25 C .62 -.04 1 .02 1 .3 C 1 .55 .8 .78 .5 1 Z' },
+  { name: '月亮', emoji: '🌙', w: 1.1, flip: true, path: 'M .8 0 C -.27 0 -.27 1 .8 1 C .4 .78 .4 .22 .8 0 Z' },
+  { name: '雲朵', emoji: '☁️', w: 1.8, path: 'M .1 1 L .9 1 C 1.08 1 1.08 .55 .8 .55 C .8 .1 .3 .05 .3 .45 C .02 .4 -.08 1 .1 1 Z' },
+  { name: '波浪', emoji: '🌊', w: 2.6, flip: true, path: 'M 0 .5 Q .125 -.1 .25 .5 Q .375 1.1 .5 .5 Q .625 -.1 .75 .5 Q .875 1.1 1 .5' },
+  { name: '葉子', emoji: '🍃', w: 1.6, flip: true, path: 'M 0 1 C .1 .2 .6 0 1 0 C .9 .8 .4 1 0 1 Z' },
+  { name: '水滴', emoji: '💧', w: 1.05, path: 'M .5 0 C .7 .3 1 .5 1 .72 C 1 .9 .78 1 .5 1 C .22 1 0 .9 0 .72 C 0 .5 .3 .3 .5 0 Z' },
+  { name: '冰淇淋', emoji: '🍦', w: 1, path: 'M .5 1 L .12 .45 C .05 -.12 .95 -.12 .88 .45 Z' },
+  { name: '蘑菇', emoji: '🍄', w: 1.4, path: 'M 0 .55 C 0 -.15 1 -.15 1 .55 L .68 .55 L .68 1 L .32 1 L .32 .55 Z' },
+  { name: '大樹', emoji: '🌳', w: 1.5, path: 'M .3 1 L .3 .6 C -.12 .7 -.08 0 .5 0 C 1.08 0 1.12 .7 .7 .6 L .7 1 Z' },
+  { name: '小魚', emoji: '🐟', w: 1.8, flip: true, path: 'M 0 .5 C .3 -.15 .7 -.05 1 .85 L 1 .15 C .7 1.05 .3 1.15 0 .5 Z' },
+  { name: '彩虹', emoji: '🌈', w: 2, path: 'M 0 1 C 0 -.33 1 -.33 1 1 L .72 1 C .72 .3 .28 .3 .28 1 Z' },
+  { name: '鈴鐺', emoji: '🔔', w: 1.1, path: 'M .1 .85 C .25 .7 .1 0 .5 0 C .9 0 .75 .7 .9 .85 Z' },
+];
+
+/** 把 'M x y L x y Q cx cy x y C c1x c1y c2x c2y x y Z' 拆成一段一段（每段：[起點, 控制點…, 終點]） */
+function parsePath(str) {
+  const t = str.trim().split(/[\s,]+/);
+  const segs = [];
+  let i = 0, at = null, start = null, closed = false;
+  const pairs = (k) => Array.from({ length: k }, () => [+t[i++], +t[i++]]);
+  while (i < t.length) {
+    const cmd = t[i++];
+    if (cmd === 'M') at = start = pairs(1)[0];
+    else if (cmd === 'L' || cmd === 'Q' || cmd === 'C') {
+      const p = pairs({ L: 1, Q: 2, C: 3 }[cmd]);
+      segs.push([at, ...p]);
+      at = p[p.length - 1];
+    } else if (cmd === 'Z') {
+      closed = true;
+      if (Math.hypot(at[0] - start[0], at[1] - start[1]) > 1e-6) segs.push([at, start]);
+    }
+  }
+  return { segs, closed };
+}
+/** 貝茲曲線（直線也可以）在 t 的位置 */
+function bez(ctrl, t) {
+  let p = ctrl;
+  while (p.length > 1) p = p.slice(1).map((b, k) => [p[k][0] + (b[0] - p[k][0]) * t, p[k][1] + (b[1] - p[k][1]) * t]);
+  return p[0];
+}
+const polyLen = (poly) => poly.reduce((sum, p, k) => (k ? sum + Math.hypot(p[0] - poly[k - 1][0], p[1] - poly[k - 1][1]) : 0), 0);
+/** 把一條折線照長度切成 parts 段一樣長的 */
+function cut(poly, parts) {
+  const acc = [0];
+  for (let k = 1; k < poly.length; k++) acc.push(acc[k - 1] + Math.hypot(poly[k][0] - poly[k - 1][0], poly[k][1] - poly[k - 1][1]));
+  const L = acc[acc.length - 1];
+  const at = (s) => {
+    let k = 1;
+    while (k < poly.length - 1 && acc[k] < s) k++;
+    const t = (s - acc[k - 1]) / (acc[k] - acc[k - 1] || 1);
+    return [poly[k - 1][0] + (poly[k][0] - poly[k - 1][0]) * t, poly[k - 1][1] + (poly[k][1] - poly[k - 1][1]) * t];
+  };
+  return Array.from({ length: parts }, (_, j) => {
+    const a = (L * j) / parts, b = (L * (j + 1)) / parts;
+    return [at(a), ...poly.filter((_, k) => acc[k] > a && acc[k] < b), at(b)];
+  });
+}
+/** 點 p 到線段 ab 的距離 */
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+const polyDist = (p, poly) => Math.min(...poly.slice(1).map((b, k) => segDist(p, poly[k], b)));
+const corners = (s) => { s.parsed ||= parsePath(s.path); return s.parsed.segs.length + (s.parsed.closed ? 0 : 1); };
+
+/** 把一個圖形放進方框 area（像素），照順序放 n 顆泡泡：角一定放，多的泡泡照長度平均分在各段線上（直線、曲線都一樣）。
+ *  回傳 pts：泡泡的位置；pieces：第 k 顆連到下一顆的那段線；gap：泡泡之間最近多遠；line：泡泡離別段線最近多遠 */
+function shapeTry(s, n, area) {
+  const { x0, x1, y0, y1, room, random = Math.random } = area;
+  const { segs, closed } = s.parsed ||= parsePath(s.path);
+  const scale = Math.min(((x1 - x0) * room) / s.w, y1 - y0);
+  const sh = scale, sw = Math.min((x1 - x0) * room, s.w * scale * (s.keep ? 1.2 : 2.2));      // 橫向拉寬，佔滿大半個畫面（圓形、正方形只能拉一點點）
+  const left = x0 + (0.3 + random() * 0.4) * (x1 - x0 - sw), up = y0 + (y1 - y0 - sh) / 2;      // 大概在中間
+  const flip = s.flip && random() < 0.5;
+  let list = segs.map((seg) => seg.map(([x, y]) => [left + (flip ? 1 - x : x) * sw, up + y * sh]));
+  if (closed) { const k = Math.floor(random() * list.length); list = [...list.slice(k), ...list.slice(0, k)]; }      // 從哪個角開始都可以
+  if (random() < 0.5) list = list.reverse().map((seg) => seg.slice().reverse());                                         // 反過來連也可以
+  const lines = list.map((seg) => (seg.length === 2 ? seg : Array.from({ length: 33 }, (_, j) => bez(seg, j / 32))));
+  const len = lines.map(polyLen);
+  const add = len.map(() => 0);
+  for (let more = n - corners(s); more > 0; more--) {      // 每次給「目前切出來最長的那一段」多一顆泡泡
+    let best = 0;
+    for (let k = 1; k < lines.length; k++) if (len[k] / (add[k] + 1) > len[best] / (add[best] + 1)) best = k;
+    add[best] += 1;
+  }
+  const pieces = lines.flatMap((poly, k) => cut(poly, add[k] + 1));
+  const pts = pieces.map((p) => p[0]);
+  if (!closed) pts.push(pieces[pieces.length - 1].at(-1));
+  let gap = Infinity, line = Infinity;
+  for (let a = 0; a < pts.length; a++) for (let b = a + 1; b < pts.length; b++)
+    gap = Math.min(gap, Math.hypot(pts[a][0] - pts[b][0], pts[a][1] - pts[b][1]));
+  pts.forEach((p, a) => pieces.forEach((piece, k) => {
+    if (k === a || (closed ? (k + 1) % pieces.length : k + 1) === a) return;      // 自己連出去、連進來的線不算
+    line = Math.min(line, polyDist(p, piece));
+  }));
+  return { shape: s, pts, pieces, gap, line };
+}
+
+/** 幫一關挑一個圖形，算出每顆泡泡的位置（0～1）。n：照順序的數字有幾個，extra：干擾的數字有幾個。
+ *  用舞台的像素算，圖形才不會被壓扁；泡泡之間太擠、或泡泡壓到別的線的圖形就換一個 */
+function shapeLayout(field, top, n, extra) {
+  const box = field.getBoundingClientRect();
+  const W = box.width || 1600, H = box.height || 900;
+  const d = 0.135 * H;                                     // 泡泡的直徑（.arc-field.small .ball）
+  const topBox = top?.getBoundingClientRect();
+  const y0 = Math.max(0.2 * H, (topBox && topBox.height ? topBox.bottom - box.top : 0.14 * H) + 8 + d / 2);      // 不能碰到題目
+  const y1 = Math.max(y0 + 2 * d, 0.72 * H);               // 再低，手就要放下來了
+  const x0 = 0.07 * W, x1 = 0.93 * W;
+  const area = { x0, x1, y0, y1, room: extra ? 0.9 : 1 };       // 有干擾的數字：旁邊留一點位置
+  const fit = (t) => Math.min(t.gap / (d * 1.2), t.line / (d * 0.75));
+  const tries = Kid.shuffle(SHAPES.filter((s) => corners(s) <= n)).map((s) => shapeTry(s, n, area));
+  const pick = tries.find((t) => fit(t) >= 1) || tries.sort((a, b) => fit(b) - fit(a))[0];
+  // 干擾的數字：放在圖形旁邊（或圖形裡面的空位），不會壓到泡泡和線，但也不會跑太遠
+  const all = pick.pts.slice();
+  for (let e = 0; e < extra; e++) {
+    const spots = [];
+    for (let gx = 0; gx <= 24; gx++) for (let gy = 0; gy <= 8; gy++) {
+      const p = [x0 + ((x1 - x0) * gx) / 24, y0 + ((y1 - y0) * gy) / 8];
+      const near = Math.min(...all.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])));
+      const line = Math.min(...pick.pieces.map((piece) => polyDist(p, piece)));
+      if (near >= d * 1.3 && line >= d * 0.85) spots.push({ p, near });
+    }
+    spots.sort((a, b) => a.near - b.near);
+    const close = spots.filter((t) => t.near <= (spots[0]?.near ?? 0) + d * 0.6);      // 最靠近圖形的那幾個位置，隨便挑一個
+    all.push((close.length ? Kid.pick(close) : spots[0])?.p || [x0 + Math.random() * (x1 - x0), y0]);
+  }
+  const norm = ([x, y]) => [x / W, y / H];
+  return { shape: pick.shape, pos: all.map(norm), pieces: pick.pieces.map((piece) => piece.map(norm)) };
+}
+
 Kid.engines.connect = (host, cfg, api) => {
   const boards = cfg.boards;
   const ui = hud(cfg.boards);
   const field = el('div', { class: 'arc-field small' });
   const hold = dwell();
   const log = [];
-  let i = -1, board = null, balls = [], at = 0, misses = 0, streak = 0, cleared = 0, state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
+  let i = -1, board = null, shape = null, pieces = [], balls = [], at = 0, misses = 0, streak = 0, cleared = 0, state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
 
   const chain = () => [...board.seq.slice(0, at), at < board.seq.length ? '？' : '✔'].join(' → ');
   function next() {
@@ -315,9 +490,11 @@ Kid.engines.connect = (host, cfg, api) => {
     ui.label.textContent = board.label;
     ui.prompt.textContent = chain();
     ui.msg.hidden = true;
-    const cells = Kid.sample(COLS.flatMap((x) => ROWS.map((y) => [x, y])), board.seq.length + (board.extras || []).length);
     const numbers = [...board.seq, ...(board.extras || [])];
-    balls = numbers.map((n, k) => makeBall(n, cells[k][0] + (Math.random() - 0.5) * 0.04, cells[k][1], (b) => tap(b)));
+    const layout = shapeLayout(field, ui.top, board.seq.length, numbers.length - board.seq.length);      // 照順序連起來是一個圖形
+    shape = layout.shape;
+    pieces = layout.pieces;
+    balls = numbers.map((n, k) => makeBall(n, layout.pos[k][0], layout.pos[k][1], (b) => tap(b)));
     balls.forEach((b, k) => { b.order = k < board.seq.length ? k : -1; });
     balls[0].node.classList.add('hint');          // 第一個幫忙標出來
     field.replaceChildren(...Kid.shuffle(balls).map((b) => b.node));
@@ -333,7 +510,7 @@ Kid.engines.connect = (host, cfg, api) => {
     if (ok) {
       cleared += 1;
       Kid.sound.play('win');
-      ui.say('good', '全部連起來了！🎉', board.rule ? `規律：${board.rule}` : '');
+      ui.say('good', `連出一個${shape.name}${shape.emoji ? ` ${shape.emoji}` : ''}！`, board.rule ? `規律：${board.rule}` : '全部連起來了！🎉');
     } else {
       for (const b of balls) if (b.order >= at) b.node.classList.add('hint');
       ui.say('bad', '時間到！順序是這樣：', text);
@@ -364,7 +541,7 @@ Kid.engines.connect = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, people, hands, view, stage }) {
       // 已經連到的泡泡，用線連起來
@@ -375,15 +552,15 @@ Kid.engines.connect = (host, cfg, api) => {
         ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(31, 157, 99, .9)';
         ctx.beginPath();
-        balls.filter((b) => b.order >= 0 && b.order < at).sort((a, b) => a.order - b.order)
-          .forEach((b, k) => ctx[k ? 'lineTo' : 'moveTo'](b.x * view.w, b.y * view.h));
+        const drawn = at >= board.seq.length && shape?.parsed.closed ? pieces.length : at - 1;      // 全部連完：圖形接回起點
+        pieces.slice(0, drawn).forEach((piece, k) => piece.forEach(([x, y], j) => ctx[k || j ? 'lineTo' : 'moveTo'](x * view.w, y * view.h)));
         ctx.stroke();
       }
-      stage.people(people, view);
+      drawHands(stage, people, hands, view);
       if (ended) return;
       if (state === 'pause') { if (now >= pauseUntil) next(); return; }
       if (state !== 'play') return;
-      const got = hold(touched(balls, raisedPoints(people, hands, 0), stage), now);
+      const got = hold(touched(balls, handPoints(people, hands, 0), stage), now);
       if (got) tap(got);
       if (now - t0 > (cfg.timeout || 75) * 1000) done(false);
     },
@@ -533,14 +710,14 @@ Kid.engines.whack = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro,
+    title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
     start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, people, hands, view, stage }) {
-      stage.people(people, view);
+      drawHands(stage, people, hands, view);
       if (ended) return;
       if (state === 'pause') { if (now >= pauseUntil) next(); return; }
       if (state !== 'play') return;
-      const got = hold(touched(balls, raisedPoints(people, hands, 0), stage), now);
+      const got = hold(touched(balls, handPoints(people, hands, 0), stage), now);
       if (got) tap(got);
       if (state === 'play' && now - t0 > (cfg.timeout || 25) * 1000) settle(false);
     },
@@ -727,10 +904,10 @@ Kid.engines.line = (host, cfg, api) => {
   }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR + '碰一下語詞它就會黏在手上，帶到上面的格子放下。', optional: true, extra: 'arcade', intro: ui.intro,
+    title: cfg.title, tip: cfg.tip || NEAR + '碰一下語詞它就會黏在手上，帶到上面的格子放下。', optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
     start(stage) { stageNode = stage.node; stage.overlay.append(field, ui.top, ui.msg); next(); },
     frame({ now, dt, people, hands, view, stage }) {
-      stage.people(people, view);
+      drawHands(stage, people, hands, view);
       if (ended) return;
       if (state === 'pause') { if (now >= pauseUntil) next(); return; }
       if (state !== 'play') return;
@@ -741,7 +918,7 @@ Kid.engines.line = (host, cfg, api) => {
         return;
       }
       if (drag) return;                             // 正在用滑鼠拖
-      const pts = raisedPoints(people, hands, -1);  // 這個遊戲下面也有東西要拿，手不用舉過屁股
+      const pts = handPoints(people, hands, -1);  // 這個遊戲下面也有東西要拿，手不用舉過屁股
       if (!held) {
         const t = grab(under(pts, stage), now);
         if (t) { held = t; heldAt = { x: t.x, y: t.y }; lost = 0; lift(t, true); Kid.sound.play('flip'); }

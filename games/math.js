@@ -1,4 +1,4 @@
-// 數學的三個遊戲：都是「動手動身體」的玩法（common/arcade.js）。有攝影機用身體玩，沒有就用滑鼠點。
+// 數學的三個遊戲：都是「動手」的玩法（common/arcade.js）。有攝影機時接球、連連看只看手掌，選邊站看身體；沒有攝影機就用滑鼠點。
 // 題目是用亂數出的，所以每次玩都不一樣。
 (() => {
 'use strict';
@@ -81,7 +81,7 @@ const CATCH = {
 
 Kid.addGame({
   id: 'math-catch', subject: 'math', engine: 'catch', icon: '🫧',
-  title: '答案接球', desc: '題目在上面，數字泡泡從天上掉下來！舉手去接（打）正確的答案。',
+  title: '答案接球', desc: '題目在上面，數字泡泡從天上掉下來！用手去接（打）正確的答案。',
   levels: {
     low: { about: '10 以內的加減', build: () => ({ title: '答案接球・低年級', fall: 10, questions: round(8, CATCH.low) }) },
     mid: { about: '乘法', build: () => ({ title: '答案接球・中年級', fall: 9, questions: round(8, CATCH.mid) }) },
