@@ -52,12 +52,15 @@ class Hub:
         self.fps = 0.0
         self.frame_ready = asyncio.Event()
 
-    def publish(self, msg, jpeg):
-        """背景執行緒每辨識完一張就呼叫一次（在 asyncio 迴圈裡執行）"""
+    def publish_video(self, jpeg):
+        """攝影機每來一張就呼叫一次（在 asyncio 迴圈裡執行）。畫面不等辨識，才不會一頓一頓的"""
         self.jpeg = jpeg
-        self.fps = msg["fps"]
         ready, self.frame_ready = self.frame_ready, asyncio.Event()
         ready.set()
+
+    def publish(self, msg):
+        """背景執行緒每辨識完一張就呼叫一次（在 asyncio 迴圈裡執行）"""
+        self.fps = msg["fps"]
         data = json.dumps(msg, ensure_ascii=False)
         for c in self.clients:
             c.pose = data
@@ -71,8 +74,14 @@ class Hub:
 
 
 def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
-    """modules：其他辨識模組 {"hands": 手部}，結果放在訊息裡同名的欄位。要加新的辨識，加在這裡就好"""
-    fps, prev = 0.0, time.perf_counter()
+    """modules：其他辨識模組 {"hands": 手部}，結果放在訊息裡同名的欄位。要加新的辨識，加在這裡就好
+
+    這個執行緒只讀畫面、送影像（攝影機多快就多快）；辨識在另一個執行緒拿最新的一張來做，做不完的就跳過。
+    """
+    latest = {"frame": None, "seq": 0}
+    cond = threading.Condition()
+    threading.Thread(target=detect_loop, daemon=True,
+                     args=(stop, latest, cond, detector, modules, hub, loop)).start()
     misses = 0
     while not stop.is_set():
         frame = source.read()
@@ -83,6 +92,27 @@ def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
             time.sleep(0.05)
             continue
         misses = 0
+        with cond:
+            latest["frame"], latest["seq"] = frame, latest["seq"] + 1
+            cond.notify()
+        # 隱私模式：影像不編碼、不送出，畫面只留在這台電腦的記憶體裡
+        if show_video:
+            ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+            if ok:
+                loop.call_soon_threadsafe(hub.publish_video, buf.tobytes())
+    with cond:
+        cond.notify()
+
+
+def detect_loop(stop, latest, cond, detector, modules, hub, loop):
+    fps, prev = 0.0, time.perf_counter()
+    seen = 0
+    while not stop.is_set():
+        with cond:
+            cond.wait_for(lambda: latest["seq"] != seen or stop.is_set(), timeout=0.5)
+            if latest["seq"] == seen:
+                continue
+            frame, seen = latest["frame"], latest["seq"]
         try:
             people = detector.detect(frame)
         except Exception:
@@ -99,11 +129,9 @@ def capture_loop(stop, source, detector, modules, hub, loop, show_video=True):
         fps = 0.9 * fps + 0.1 / max(now - prev, 1e-3) if fps else 1 / max(now - prev, 1e-3)
         prev = now
         h, w = frame.shape[:2]
-        # 隱私模式：影像不編碼、不送出，畫面只留在這台電腦的記憶體裡
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70]) if show_video else (False, None)
         msg = {"type": "pose", "t": round(time.time(), 3), "fps": round(fps, 1), "w": w, "h": h,
                "people": people, "hands": [], **extra}
-        loop.call_soon_threadsafe(hub.publish, msg, buf.tobytes() if ok else None)
+        loop.call_soon_threadsafe(hub.publish, msg)
 
 
 # ---------------------------------------------------------------- 網頁
@@ -141,6 +169,19 @@ async def cors(request, handler):
 
 async def index(request):
     return web.FileResponse(WEB / "index.html")
+
+
+MY_ICONS = WEB / "我的圖案"
+
+
+async def my_icon(request):
+    """「我的圖案」資料夾裡的圖：只給這個資料夾裡的檔案，其他一律 404"""
+    if request.match_info["folder"] != MY_ICONS.name:
+        raise web.HTTPNotFound()
+    path = (MY_ICONS / request.match_info["name"]).resolve()
+    if path.parent != MY_ICONS.resolve() or not path.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(path)
 
 
 async def status(request):
@@ -288,6 +329,9 @@ def build_app(cfg, source, detector, notice=None, modules=None, asr_engine=None,
     app.router.add_post("/api/chat", chat_api)
     app.router.add_static("/common", WEB / "common")
     app.router.add_static("/games", WEB / "games")
+    app.router.add_static("/assets", WEB / "assets")                    # Twemoji 圖檔
+    # 自己換的圖案（aiohttp 的固定路徑不認中文，所以用參數接，再檢查資料夾名稱；要放最後）
+    app.router.add_get("/{folder}/{name}", my_icon)
 
     async def start(_app):
         ctx.hub = Hub()

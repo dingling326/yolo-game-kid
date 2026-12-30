@@ -1,0 +1,8 @@
+這個資料夾的 SVG 圖檔來自 Twemoji（https://github.com/jdecked/twemoji，v17.0.3）
+Copyright 2019 Twitter, Inc and other contributors
+Copyright 2024 jdecked and other contributors
+圖檔以 CC-BY 4.0 授權：https://creativecommons.org/licenses/by/4.0/
+
+Emoji graphics from Twemoji (https://github.com/jdecked/twemoji, v17.0.3),
+Copyright 2019 Twitter, Inc and other contributors, Copyright 2024 jdecked and other contributors.
+Licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/

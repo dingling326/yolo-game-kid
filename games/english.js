@@ -38,11 +38,12 @@ Kid.addGame({
   id: 'en-cards', subject: 'english', engine: 'whack', icon: '🖼️',
   title: '單字圖卡配對', desc: '看到圖片，用手指向正確的英文單字。答對了仔細聽它怎麼念！',
   levels: {
-    low: { about: '顏色、動物', build: () => ({ title: '單字圖卡配對・低年級', wide: true,
+    // point: true → 不用槌子敲，選了答案後出現一隻手指著它
+    low: { about: '顏色、動物', build: () => ({ title: '單字圖卡配對・低年級', wide: true, point: true,
       questions: cardRound([['顏色', COLORS], ['動物', ANIMALS]], 8, 4) }) },
-    mid: { about: '食物、東西、動物', build: () => ({ title: '單字圖卡配對・中年級', wide: true,
+    mid: { about: '食物、東西、動物', build: () => ({ title: '單字圖卡配對・中年級', wide: true, point: true,
       questions: cardRound([['東西', THINGS], ['動物', ANIMALS]], 8, 6) }) },
-    high: { about: '動詞、形容詞', build: () => ({ title: '單字圖卡配對・高年級', wide: true,
+    high: { about: '動詞、形容詞', build: () => ({ title: '單字圖卡配對・高年級', wide: true, point: true,
       questions: cardRound([['動作', VERBS], ['樣子', ADJECTIVES]], 8, 6, true) }) },
   },
 });
@@ -95,21 +96,24 @@ Kid.addGame({
 });
 
 // ================================================================ 3. Simon Says 動作指令（simon）
-// [英文指令, 中文, 動作（common/body.js 的 MOVES）]
+// [英文指令, 中文, 動作（common/body.js 的 MOVES）, 示範圖]
+// 示範圖用體育、瑜珈的熊熊圖。clap、jump、knees、squat 還沒有圖：把同樣畫風的圖存成這個檔名放進 games/img/gym/
+// 就會自動換上；還沒有圖的時候畫示範小人。
+const GYM = 'games/img/gym/', YOGA = 'games/img/yoga/';
 const COMMANDS = {
-  handsUp: ['Hands up', '雙手舉高', 'bothUp'],
-  clap: ['Clap your hands', '拍手（兩手合起來）', 'clap'],
-  head: ['Touch your head', '摸頭', 'head'],
-  jump: ['Jump', '跳', 'jump'],
-  arms: ['Arms out', '雙手平舉', 'tee'],
-  left: ['Raise your left hand', '舉左手', 'leftUp'],
-  right: ['Raise your right hand', '舉右手', 'rightUp'],
-  knees: ['Touch your knees', '摸膝蓋', 'kneesHold'],
-  squat: ['Squat down', '蹲下', 'squatHold'],
-  leanL: ['Lean to the left', '身體往左彎', 'leanL'],
-  leanR: ['Lean to the right', '身體往右彎', 'leanR'],
-  oneLeg: ['Stand on one leg', '單腳站', 'oneLeg'],
-  star: ['Be a star', '變成一顆星星（手腳張開）', 'star'],
+  handsUp: ['Hands up', '雙手舉高', 'bothUp', GYM + 'bothUp.png'],
+  clap: ['Clap your hands', '拍手（兩手合起來）', 'clap', GYM + 'clap.png'],
+  head: ['Touch your head', '摸頭', 'head', GYM + 'head.png'],
+  jump: ['Jump', '跳', 'jump', GYM + 'jump.png'],
+  arms: ['Arms out', '雙手平舉', 'tee', GYM + 'tee.png'],
+  left: ['Raise your left hand', '舉左手', 'leftUp', GYM + 'leftUp.png'],
+  right: ['Raise your right hand', '舉右手', 'rightUp', GYM + 'rightUp.png'],
+  knees: ['Touch your knees', '摸膝蓋', 'kneesHold', GYM + 'knees.png'],
+  squat: ['Squat down', '蹲下', 'squatHold', GYM + 'squat.png'],
+  leanL: ['Lean to the left', '身體往左彎', 'leanL', GYM + 'bendL.png'],
+  leanR: ['Lean to the right', '身體往右彎', 'leanR', GYM + 'bendR.png'],
+  oneLeg: ['Stand on one leg', '單腳站', 'oneLeg', YOGA + 'tree.png'],
+  star: ['Be a star', '變成一顆星星（手腳張開）', 'star', YOGA + 'star.png'],
 };
 /** 出 n 個指令（不會連續兩個一樣）。traps：其中幾個「沒有說 Simon says」，undefined 表示不玩這個規則 */
 function simonSteps(keys, n, traps) {
@@ -121,8 +125,8 @@ function simonSteps(keys, n, traps) {
   // 第一個指令不當陷阱
   const trapAt = traps === undefined ? [] : sample(out.map((_, k) => k).slice(1), traps);
   return out.map(({ key }, k) => {
-    const [say, zh, move] = COMMANDS[key];
-    return { say, zh, move, simon: traps === undefined ? undefined : !trapAt.includes(k) };
+    const [say, zh, move, img] = COMMANDS[key];
+    return { say, zh, move, img, simon: traps === undefined ? undefined : !trapAt.includes(k) };
   });
 }
 const SIMON_TIP = '先把旁邊的椅子、書包移開，站在鏡頭前面。';

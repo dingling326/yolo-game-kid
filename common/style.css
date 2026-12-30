@@ -207,6 +207,48 @@ body.nav-hidden:has(#app > .play) .topbar { display: none; }
 .btn.ghost { background: var(--surface); color: var(--c-dark); border: 3px solid var(--c); box-shadow: 0 6px 0 var(--c); }
 .btn.next { font-size: 22px; padding: 10px 22px; }
 
+/* ---------- 闖關塔（tower.js）：左邊是塔，右邊是題目 ---------- */
+.play.tower { flex-direction: row; align-items: stretch; }
+.t-tower {
+  flex: none; width: 112px; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px;
+  background: linear-gradient(#fff3d6, #f6e2b8); border: 3px solid #b98a4a; border-radius: 18px 18px 8px 8px; overflow: auto;
+}
+.t-floor {
+  flex: 1; min-height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+  background: #fffaf0; border: 2px solid #e0c48f; border-radius: 10px; font-weight: 800; color: #9a7a45;
+}
+.t-floor .t-mark { font-size: 22px; }
+.t-floor.roof { justify-content: center; gap: 6px; background: #ffe7a3; border-color: #f0a500; color: #8a5a00; font-size: 22px; }
+.t-floor.roof { padding: 0 4px; gap: 2px; }
+.t-floor.roof small { font-size: 15px; white-space: nowrap; }
+.t-floor.good { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.t-floor.bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.t-floor.here { background: var(--c-soft); border: 3px solid var(--c); color: var(--c-dark); animation: t-pulse 1.2s ease-in-out infinite; }
+@keyframes t-pulse { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .t-floor.here { animation: none; } }
+.t-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; padding-bottom: 8px; }
+.t-card { align-items: stretch; }
+.t-passage {
+  text-align: left; font-size: 22px; line-height: 1.7; padding: 12px 16px; border-radius: 14px;
+  background: #fffaf0; border: 2px dashed #e0c48f;
+}
+.t-prompt { font-size: 28px; }
+.t-tools { display: flex; align-items: center; justify-content: center; gap: 12px 18px; flex-wrap: wrap; }
+.t-status { display: flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 800; }
+.t-hearts { letter-spacing: 2px; }
+.t-streak { color: var(--muted); font-size: 18px; }
+.t-streak.on { color: #d2691e; }
+.t-cut { font-size: 20px; padding: 8px 18px; }
+.t-cut:disabled { opacity: .45; cursor: default; }
+.t-tip { color: var(--muted); font-size: 17px; }
+.choice.gone { visibility: hidden; }
+.play.tower.compact .t-tower { display: none; }
+@media (max-width: 700px) {
+  .t-tower { width: 64px; padding: 6px 4px; }
+  .t-floor { justify-content: center; padding: 0; }
+  .t-floor .t-no, .t-floor.roof small { display: none; }
+}
+
 /* ---------- 翻翻樂 ---------- */
 .match-note { text-align: center; font-size: 22px; font-weight: 700; padding: 10px 16px; border-radius: 16px; background: var(--surface); border: 3px solid var(--line); min-height: 58px; }
 .match-note.good { background: var(--good-bg); border-color: var(--good); color: #0d6b41; }
@@ -519,6 +561,25 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
 .tok-card.reveal { background: #fff4c7; border-color: #e0a800; }
 .tok-card.shake { animation: ball-shake .4s; }
 .tok-card:disabled { cursor: default; }
+/* 每格馬上判斷：放對變綠鎖住、放錯變紅飛回去、張開的手停在語詞上會亮起來、錯 3 次閃爍提示 */
+.slot-box.hot { border: 5px solid #ffd54a; background: rgba(255, 213, 74, .38); box-shadow: 0 0 0 6px rgba(255, 213, 74, .35); }
+.slot-box.ok { border: 5px solid var(--good); background: rgba(223, 246, 234, .35); }
+.slot-box.bad { border: 5px solid var(--bad); background: rgba(253, 230, 227, .45); }
+.tok-card.right, .tok-card.wrong { overflow: visible; border-width: 5px; }
+.tok-card.right { color: #0d6b41; }
+.tok-card.wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); z-index: 3; }
+.tok-card.right::after, .tok-card.wrong::after {
+  position: absolute; right: -12px; top: -14px; width: 34px; height: 34px; border-radius: 50%; color: #fff;
+  font: 800 22px/34px var(--font); text-align: center;
+}
+.tok-card.placed.right::after { content: "✓"; background: var(--good); }
+.tok-card.wrong::after { content: "✗"; background: var(--bad); }
+.tok-card.aim { outline: 6px solid #ffd54a; outline-offset: 2px; }
+.tok-card.hint { outline: 6px solid #ffd54a; outline-offset: 3px; animation: ball-hint 1s ease-in-out infinite; }
+.hand-mark.palm { width: 76px; height: 76px; }
+.hand-mark.palm span { width: 56px; height: 56px; font-size: 32px; }
+.hand-mark.fist { background: rgba(255, 122, 26, .9); }
+.arc-msg.arc-hint { background: rgba(43, 42, 58, .85); }
 .arc-msg {
   position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 8px 22px; border-radius: 20px;
   display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 14px; text-align: center;
@@ -548,6 +609,43 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
 .ball.shake { animation: ball-shake .4s; border-color: var(--bad); }
 @keyframes ball-hint { 50% { outline-offset: 9px; } }
 @keyframes ball-shake { 25% { margin-left: -10px; } 75% { margin-left: 10px; } }
+/* 打地鼠：槌子、敲到的圈圈、答對碎掉 */
+.mallet { position: absolute; z-index: 5; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .45)); }
+.mallet svg { display: block; width: 100%; height: 100%; transform-origin: 92% 60%; transform: translateX(var(--tx, 0)) rotate(var(--a, 30deg)); transition: transform .12s ease-out; }
+.mallet.strike svg { transition: transform .08s ease-in; }
+.whack-pow {
+  position: absolute; z-index: 4; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+  border: 6px solid #ffd54a; animation: whack-pow .4s ease-out forwards;
+}
+@keyframes whack-pow { from { transform: translate(-50%, -50%) scale(.3); opacity: 1; } to { transform: translate(-50%, -50%) scale(1.5); opacity: 0; } }
+.ball.crack { animation: ball-crack .17s ease-out; overflow: visible; }
+.ball.crack::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%230d6b41' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M50 34 L44 18 L48 8'/%3E%3Cpath d='M50 34 L66 26 L80 14'/%3E%3Cpath d='M50 34 L70 46 L92 52'/%3E%3Cpath d='M50 34 L56 60 L50 82 L54 96'/%3E%3Cpath d='M50 34 L30 52 L10 58'/%3E%3Cpath d='M50 34 L28 28 L12 20'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+@keyframes ball-crack { 50% { transform: translate(-50%, -50%) scale(1.08, .86); } }
+.ball.smashed { visibility: hidden; }
+.ball.shard { z-index: 4; pointer-events: none; animation: ball-shard .75s cubic-bezier(.2, .7, .4, 1) forwards; }
+@keyframes ball-shard {
+  60% { opacity: 1; }
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(.8); opacity: 0; }
+}
+/* 指指看：選了答案，出現一隻手指著那顆字卡，戳兩下 */
+.pointer-hand { position: absolute; z-index: 5; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .4)); --dir: 1; }
+.pointer-hand.flip { --dir: -1; }
+.pointer-hand svg { display: block; width: 100%; height: 100%; transform: scaleX(var(--dir)); }
+.pointer-hand.poke { animation: point-poke .7s ease-out; }
+@keyframes point-poke {
+  0% { transform: translateX(calc(var(--dir) * -45%)); opacity: 0; }
+  30% { transform: translateX(0); opacity: 1; }
+  48% { transform: translateX(calc(var(--dir) * -14%)); }
+  66% { transform: translateX(0); }
+  82% { transform: translateX(calc(var(--dir) * -7%)); }
+  100% { transform: translateX(0); }
+}
+.ball.picked { animation: ball-picked .45s ease-out; }
+@keyframes ball-picked { 40% { transform: translate(-50%, -50%) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .ball.shard { animation-duration: .3s; } .mallet svg { transition: none; } .pointer-hand.poke, .ball.picked { animation: none; } }
 .side {
   position: absolute; top: 25%; bottom: 17%; width: 36%; padding: 8px; border-radius: 28px; border: 5px solid #fff;
   background: linear-gradient(to top, #ffd54a calc(var(--p, 0) * 100%), rgba(255, 255, 255, .82) 0);
@@ -598,3 +696,12 @@ body.zhuyin .move-card:has(.move-fig:not([hidden])) .move-name { font-size: min(
 .move-count:empty { display: none; }
 .move-tip { font-size: clamp(16px, 2vw, 22px); font-weight: 700; }
 .motion-preview.tucked { display: none; }
+
+/* ---------------------------------------------------------------- emoji 圖檔（common/emoji.js 換上的）
+   大小跟著字級走：原本 84px 的 emoji 就是 84px 的圖。原本的 emoji 字還在裡面，只是看不見。 */
+.emo {
+  position: relative; display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em;
+  background: center / contain no-repeat; overflow: hidden; line-height: 1;
+}
+.emo-own { width: 1.3em; height: 1.3em; vertical-align: -.28em; }
+.emo-t { position: absolute; inset: 0; opacity: 0; font-size: 1em; white-space: nowrap; }

@@ -1,5 +1,6 @@
 """影像來源。每一種都有 read()：回傳一張 BGR 影像（numpy 陣列），讀不到回傳 None。"""
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -22,22 +23,49 @@ class CameraSource:
     kind = "camera"
 
     def __init__(self, index=0, width=640, height=480):
-        # Windows 用 DirectShow 開攝影機比較快
-        backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-        self.cap = cv2.VideoCapture(index, backend)
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        ok = self.cap.isOpened() and self.cap.read()[0]
-        if not ok:
-            self.cap.release()
+        # Windows 先用 MSMF（有些筆電攝影機用 DirectShow 只有每秒 15 張，MSMF 有 30 張），打不開再用 DirectShow
+        backends = [cv2.CAP_MSMF, cv2.CAP_DSHOW] if sys.platform == "win32" else [cv2.CAP_ANY]
+        self.cap = None
+        for backend in backends:
+            cap = cv2.VideoCapture(index, backend)
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+            if cap.isOpened() and cap.read()[0]:
+                self.cap = cap
+                break
+            cap.release()
+        if self.cap is None:
             raise RuntimeError(f"打不開攝影機 {index}（沒有接、或被別的程式佔用，例如 Teams、相機 App）")
         self.label = f"攝影機 {index}"
+        # 另一個執行緒一直讀攝影機，read() 直接拿最新的一張，辨識不用排隊等攝影機
+        self._frame, self._seq, self._last = None, 0, 0
+        self._cond = threading.Condition()
+        self._running = True
+        self._thread = threading.Thread(target=self._grab, daemon=True)
+        self._thread.start()
+
+    def _grab(self):
+        while self._running:
+            ok, frame = self.cap.read()
+            with self._cond:
+                self._frame = frame if ok else None
+                self._seq += 1
+                self._cond.notify_all()
+            if not ok:
+                time.sleep(0.05)
 
     def read(self):
-        ok, frame = self.cap.read()
-        return frame if ok else None
+        """等到有比上次新的一張（最多 0.5 秒），同一張不會辨識兩次"""
+        with self._cond:
+            self._cond.wait_for(lambda: self._seq != self._last, timeout=0.5)
+            if self._seq == self._last:
+                return None
+            self._last = self._seq
+            return self._frame
 
     def close(self):
+        self._running = False
+        self._thread.join(timeout=1)
         self.cap.release()
 
 
