@@ -291,6 +291,21 @@ function touchPoints(people, hands, feet = false) {
 }
 
 const INTRO_MS = 5000;      // 遊戲介紹在畫面中間停幾秒
+const GATE_PRESS_MS = 1000; // 開始畫面：手停在「馬上開始」上多久算按下
+
+/** 開始畫面用來按按鈕的點：有手部辨識就用食指尖（跟首頁一樣），沒有就用舉起來的手腕（比屁股高）。舞台座標 0～1 */
+function pressPoints(people, hands) {
+  const tips = hands.filter((h) => h.kp?.[8]).map((h) => toStage(1 - h.kp[8][0], h.kp[8][1]));
+  if (tips.length) return tips;
+  const pts = [];
+  for (const person of people) {
+    const kp = person.kp;
+    const hips = [kp[11], kp[12]].filter((k) => k && k[2] >= 0.3).map((k) => k[1]);
+    const hipY = hips.length ? Math.min(...hips) : 1;
+    for (const i of [9, 10]) if (kp[i] && kp[i][2] >= 0.3 && kp[i][1] < hipY - 0.05) pts.push(toStage(1 - kp[i][0], kp[i][1]));
+  }
+  return pts;
+}
 const COUNT_FROM = 3;       // 介紹完倒數 3、2、1 才開始
 
 /**
@@ -324,6 +339,20 @@ function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, opt
   const shownAt = last;
   let countAt = 0;           // 開始倒數的時間（0＝還在看介紹）
   let shown = 0;             // 倒數現在顯示的數字
+  let pressSince = 0;        // 手停在「馬上開始」上，從什麼時候開始
+  /** 首頁的游標在遊戲畫面會收起來，所以「馬上開始」要自己看手：停 1 秒就按下（按鈕慢慢填滿顏色） */
+  function pressSkip(people, hands, now) {
+    const box = stage.node.getBoundingClientRect(), r = skip.getBoundingClientRect();
+    const on = pressPoints(people, hands).some((p) => {
+      const x = box.left + p.x * box.width, y = box.top + p.y * box.height;
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    if (!on) { pressSince = 0; skip.style.removeProperty('--p'); return; }
+    pressSince ||= now;
+    const p = Math.min(1, (now - pressSince) / GATE_PRESS_MS);
+    skip.style.setProperty('--p', p);
+    if (p >= 1) skip.click();
+  }
   function countdown(now) {
     if (countAt) return;
     countAt = now;
@@ -351,6 +380,7 @@ function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, opt
       if (idle) idle(stage, people, hands, view);
       else stage.people(people, view);
       if (!countAt) {
+        pressSkip(people, hands, now);
         gateBar.style.width = `${Math.min(100, ((now - shownAt) / INTRO_MS) * 100)}%`;
         if (now - shownAt >= INTRO_MS) countdown(now);
       } else {
@@ -480,6 +510,7 @@ Kid.engines.simon = (host, cfg, api) => {
   const label = el('div', { class: 'arc-label' });
   const prompt = el('div', { class: 'arc-prompt' });
   const top = el('div', { class: 'arc-top simon' }, label, prompt);
+  Kid.oneLine(prompt, 0.7);                                // 題目一排顯示（右邊留給示範小人）
   const figBox = el('div', { class: 'move-fig' });
   const nameEl = el('div', { class: 'move-name' });
   const card = el('div', { class: 'move-card', hidden: true }, figBox, nameEl);

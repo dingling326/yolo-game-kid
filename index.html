@@ -26,6 +26,23 @@
   </div>
 </header>
 
+<!-- 背景的風景：太陽、雲、草地和小房子（只是裝飾，玩遊戲的時候藏起來） -->
+<div class="scene" aria-hidden="true">
+  <i class="sun"></i><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i>
+  <svg class="land" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice">
+    <g stroke="#4b3427" stroke-width="5" stroke-linejoin="round">
+      <path d="M-10 150 Q 400 60 800 120 T 1610 90 V 310 H -10 Z" fill="#a6dd78"/>
+      <g><polygon points="168,148 245,92 322,148" fill="#f26b4f"/><rect x="190" y="148" width="110" height="90" fill="#fff6e0"/><rect x="230" y="182" width="30" height="56" fill="#c98a4b"/></g>
+      <g><rect x="415" y="150" width="12" height="60" fill="#8a5a3b"/><circle cx="421" cy="128" r="36" fill="#5cbf55"/></g>
+      <g><polygon points="715,140 795,88 875,140" fill="#3d8be8"/><rect x="738" y="140" width="114" height="92" fill="#ffe1ea"/><rect x="758" y="166" width="28" height="24" fill="#fff"/><rect x="804" y="166" width="28" height="24" fill="#fff"/></g>
+      <g><rect x="1015" y="150" width="12" height="62" fill="#8a5a3b"/><circle cx="1021" cy="128" r="30" fill="#6fd06a"/></g>
+      <g><rect x="1330" y="120" width="12" height="80" fill="#8a5a3b"/><circle cx="1336" cy="98" r="38" fill="#5cbf55"/></g>
+      <g><polygon points="1400,128 1478,74 1556,128" fill="#8e58d8"/><rect x="1420" y="128" width="116" height="96" fill="#fff6e0"/><rect x="1440" y="150" width="28" height="24" fill="#bfe3ff"/></g>
+      <path d="M-10 235 Q 350 180 720 220 T 1610 200 V 310 H -10 Z" fill="#7ccc5c"/>
+    </g>
+  </svg>
+</div>
+
 <main id="app"></main>
 <div id="toast" hidden></div>
 
@@ -40,12 +57,10 @@
 <script src="common/motion.js"></script>
 <script src="common/body.js"></script>
 <script src="common/arcade.js"></script>
-<script src="common/tower.js"></script>
 <script src="common/voice.js"></script>
 <script src="common/robot.js"></script>
 <script src="common/chat.js"></script>
 <script src="games/chinese.js"></script>
-<script src="games/chinese-tower.js"></script>
 <script src="games/english.js"></script>
 <script src="games/math.js"></script>
 <script src="games/pe.js"></script>

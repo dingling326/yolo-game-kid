@@ -49,7 +49,7 @@ rosy cheeks and big friendly eyes, wearing a yellow T-shirt and blue shorts.
 | ⭐ | star | 所有星星分數 |
 | 🏠 | house | 左上角回首頁鍵、連連看的形狀 |
 | 🐻 | bear | 熊熊聊天夥伴 |
-| 🐟 🌙 💧 | fish、moon、water | 連連看形狀／闖關塔 |
+| 🐟 🌙 💧 | fish、moon、water | 連連看形狀 |
 | 💪 😀 | strong、happy | 體感遊戲的回饋 |
 
 如果之後想讓 book 和 read 用不同的圖，要改 `english.js`，改成照單字（不是照 emoji）找圖。需要時再跟我說。

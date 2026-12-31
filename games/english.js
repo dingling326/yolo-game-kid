@@ -38,7 +38,7 @@ Kid.addGame({
   id: 'en-cards', subject: 'english', engine: 'whack', icon: '🖼️',
   title: '單字圖卡配對', desc: '看到圖片，用手指向正確的英文單字。答對了仔細聽它怎麼念！',
   levels: {
-    // point: true → 不用槌子敲，選了答案後出現一隻手指著它
+    // point: true → 不用槌子敲，手指停在單字上就是選它
     low: { about: '顏色、動物', build: () => ({ title: '單字圖卡配對・低年級', wide: true, point: true,
       questions: cardRound([['顏色', COLORS], ['動物', ANIMALS]], 8, 4) }) },
     mid: { about: '食物、東西、動物', build: () => ({ title: '單字圖卡配對・中年級', wide: true, point: true,
