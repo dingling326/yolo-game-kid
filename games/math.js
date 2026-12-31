@@ -1,4 +1,4 @@
-// 數學的三個遊戲：都是「動手」的玩法（common/arcade.js）。有攝影機時接球、連連看只看手掌，選邊站看身體；沒有攝影機就用滑鼠點。
+// 數學的三個遊戲：都是「動手」的玩法（common/arcade.js、dart.js）。有攝影機時射飛鏢、連連看只看手掌，選邊站看身體；沒有攝影機就用滑鼠點。
 // 題目是用亂數出的，所以每次玩都不一樣。
 (() => {
 'use strict';
@@ -30,8 +30,8 @@ function options(answer, wrongs = [], offsets = [1, 2, 3, 10]) {
   return shuffle([answer, ...picked]);
 }
 
-// ================================================================ 1. 答案接球（catch）
-// 一題：{ prompt, answer, choices: 四顆泡泡, explain, review }
+// ================================================================ 1. 氣球射飛鏢（common/dart.js）
+// 一題：{ prompt, answer, choices: 四顆氣球, explain, review }
 const calc = (prompt, answer, wrongs, explain, offsets) => ({
   prompt: `${prompt} = ？`, review: `${prompt} = ？`,
   answer: String(answer), choices: options(answer, wrongs, offsets).map(String), explain,
@@ -80,12 +80,12 @@ const CATCH = {
 };
 
 Kid.addGame({
-  id: 'math-catch', subject: 'math', engine: 'catch', icon: '🫧',
-  title: '答案接球', desc: '題目在上面，數字泡泡從天上掉下來！用手去接（打）正確的答案。',
+  id: 'math-catch', subject: 'math', engine: 'dart', icon: '🎯',
+  title: '氣球射飛鏢', desc: '把手舉高，手就變成飛鏢！對準正確答案的氣球，往下一揮射出去。',
   levels: {
-    low: { about: '10 以內的加減', build: () => ({ title: '答案接球・低年級', fall: 10, questions: round(8, CATCH.low) }) },
-    mid: { about: '乘法', build: () => ({ title: '答案接球・中年級', fall: 9, questions: round(8, CATCH.mid) }) },
-    high: { about: '分數與小數', build: () => ({ title: '答案接球・高年級', fall: 10, questions: round(8, CATCH.high) }) },
+    low: { about: '10 以內的加減', build: () => ({ title: '氣球射飛鏢・低年級', time: 25, questions: round(8, CATCH.low) }) },
+    mid: { about: '乘法', build: () => ({ title: '氣球射飛鏢・中年級', time: 25, questions: round(8, CATCH.mid) }) },
+    high: { about: '分數與小數', build: () => ({ title: '氣球射飛鏢・高年級', time: 30, questions: round(8, CATCH.high) }) },
   },
 });
 

@@ -15,6 +15,8 @@ const COOLDOWN = 500;      // 按完之後休息一下，不會連按
 const ZONE = { x0: 0.15, x1: 0.85, y0: 0.08, y1: 0.68 };
 
 let ws = null;
+let need = { pose: true, hands: true };      // 這一頁現在要哪些辨識
+let sentNeed = '';
 let opened = false;        // 這一次有沒有連上過
 let latest = null;         // 最新的一張辨識結果
 let cursor = null;
@@ -40,9 +42,20 @@ const pose = (Kid.pose = {
   frame: () => latest,
   start,
   stop,
+  /** 告訴辨識服務現在要哪些辨識，不要的就不做（全身骨架最慢，只看手的遊戲關掉它會順很多）。每一格都叫也沒關係，有變才會送 */
+  need(next) { need = { pose: true, hands: true, ...next }; sendNeed(); },
   toggle() { if (pose.on) stop(); else start(); },
 });
 Kid.motion = pose;         // 舊名字，app.js 的按鈕用
+
+function sendNeed() {
+  if (ws?.readyState !== WebSocket.OPEN) return;
+  const text = JSON.stringify({ type: 'need', ...(document.hidden ? { pose: false, hands: false } : need) });      // 縮到背景的分頁都不要
+  if (text === sentNeed) return;
+  sentNeed = text;
+  ws.send(text);
+}
+document.addEventListener('visibilitychange', sendNeed);
 
 /** 從辨識結果找出「手指的地方」：有看到手就用食指尖，沒有就用舉得比較高的手腕。回傳攝影機座標 [x, y] 或 null */
 function pointer(msg) {
@@ -114,6 +127,8 @@ function connect() {
     opened = true;
     pose.connected = true;
     pose.failed = false;
+    sentNeed = '';
+    sendNeed();
     if (!document.querySelector('.stage.live')) Kid.toast('體感模式開始！舉起手移動黃色圓圈，停在按鈕上 1 秒就是「按下」。');
   };
   ws.onmessage = (e) => {

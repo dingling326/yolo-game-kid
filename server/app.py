@@ -6,6 +6,8 @@
   GET  /video.mjpg       攝影機畫面（MJPEG 串流）
   GET  /ws               WebSocket：每一張畫面送一則 {"type": "pose", "people": [...], "hands": [...]}；
                          機器人做了什麼送 {"type": "robot", ...}
+                         網頁可以送 {"type": "need", "pose": false, "hands": true} 說它現在要哪些辨識（沒送＝全部都要）。
+                         沒有人要的就不做：全身骨架最花時間，只看手的遊戲關掉它，手可以跟到攝影機的速度
   POST /api/robot        叫機器人做事 {"action": "say", "text": "..."}（動作白名單在 robot_actions.json）。
                          只開給同一個網址的網頁（http://127.0.0.1:8800），點兩下打開的 index.html 不能叫機器人
   POST /api/chat        跟夥伴聊天：送 {"messages": [...], "page": "答案接球", "audience": "kid", "bot": "熊熊"}，
@@ -30,6 +32,7 @@ from . import asr, chat, config, hands, keypoints
 from .detector import DemoPose, YoloPose
 from .robot import MockRobot, RobotGuard, RobotRefused, make_robot
 from .sources import open_source
+from .speed import full_speed
 
 log = logging.getLogger("server")
 WEB = config.ROOT                            # 遊戲網頁就在專案資料夾（index.html、common/、games/）
@@ -43,6 +46,7 @@ class Client:
         self.pose = None
         self.events = []
         self.wake = asyncio.Event()
+        self.need = {}                       # 這個網頁說它要不要某種辨識；沒說的就是要
 
 
 class Hub:
@@ -51,6 +55,10 @@ class Hub:
         self.jpeg = None
         self.fps = 0.0
         self.frame_ready = asyncio.Event()
+
+    def wants(self, key):
+        """現在有沒有網頁需要這種辨識（"pose"、"hands"…）。辨識執行緒會呼叫，所以先複製一份再看"""
+        return any(c.need.get(key, True) for c in tuple(self.clients))
 
     def publish_video(self, jpeg):
         """攝影機每來一張就呼叫一次（在 asyncio 迴圈裡執行）。畫面不等辨識，才不會一頓一頓的"""
@@ -113,13 +121,20 @@ def detect_loop(stop, latest, cond, detector, modules, hub, loop):
             if latest["seq"] == seen:
                 continue
             frame, seen = latest["frame"], latest["seq"]
-        try:
-            people = detector.detect(frame)
-        except Exception:
-            log.exception("辨識失敗")
-            people = []
+        want_pose = hub.wants("pose")
+        wanted = {key: module for key, module in modules.items() if hub.wants(key)}
+        if not want_pose and not wanted:         # 沒有網頁在看（或都縮到背景）：休息，不佔 CPU
+            hub.fps = fps = 0.0
+            prev = time.perf_counter()
+            continue
+        people = []
+        if want_pose:
+            try:
+                people = detector.detect(frame)
+            except Exception:
+                log.exception("辨識失敗")
         extra = {}
-        for key, module in modules.items():
+        for key, module in wanted.items():
             try:
                 extra[key] = module.detect(frame)
             except Exception:
@@ -242,8 +257,15 @@ async def websocket(request):
 
     task = asyncio.create_task(sender())
     try:
-        async for _ in ws:      # 網頁不用送東西過來；收到就忽略
-            pass
+        async for m in ws:      # 網頁只會送「我要哪些辨識」；其他的忽略
+            if m.type != web.WSMsgType.TEXT:
+                continue
+            try:
+                body = json.loads(m.data)
+            except ValueError:
+                continue
+            if isinstance(body, dict) and body.get("type") == "need":
+                client.need = {k: bool(v) for k, v in body.items() if k != "type"}
     finally:
         task.cancel()
         app.hub.clients.discard(client)
@@ -356,6 +378,7 @@ def main(argv=None):
     for noisy in ("faster_whisper", "httpx", "huggingface_hub"):      # 語音辨識每一句都會印，太吵
         logging.getLogger(noisy).setLevel(logging.WARNING)
     cfg = config.load(argv)
+    full_speed()
 
     source, notice = open_source(cfg)
     demo = source.kind == "demo"

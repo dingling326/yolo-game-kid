@@ -314,9 +314,10 @@ const COUNT_FROM = 3;       // 介紹完倒數 3、2、1 才開始
  *   start(stage, now)         開始的那一刻
  *   frame({ now, dt, m, people, hands, view, stage })   開始之後每一格；m 是主角的 measure()（看不到人是 null）
  *   idle(stage, people, hands, view)   開始前每一格要畫什麼（預設畫骨架；用手玩的遊戲只畫手）
+ *   handsOnly                 true：這個遊戲只看手，請辨識服務不要認全身骨架（手會順很多）；people 會是空的。沒有手部辨識時不理它
  * 換頁（舞台不在畫面上了）就自己停下來。
  */
-function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, optional = false, extra = '' }) {
+function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, optional = false, extra = '', handsOnly = false }) {
   const stage = createStage(extra, optional);
   const gateBar = el('i');
   const skip = el('button', { class: 'btn', text: '▶ 馬上開始', onclick: () => countdown(performance.now()) });
@@ -366,7 +367,8 @@ function bodyGame(host, { title, tip, intro = '', start, frame, idle = null, opt
     start(stage, now);
   }
   function loop(now) {
-    if (!stage.node.isConnected) { stage.destroy(); return; }
+    if (!stage.node.isConnected) { stage.destroy(); Kid.pose.need({}); return; }
+    Kid.pose.need({ pose: !(handsOnly && Kid.pose.info?.modules?.hands) });
     const dt = Math.min(250, now - last);
     last = now;
     const view = stage.sync();

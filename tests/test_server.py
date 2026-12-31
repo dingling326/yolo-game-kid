@@ -43,6 +43,13 @@ class YoloTest(unittest.TestCase):
                 self.assertAlmostEqual(a, b, delta=2.0)
 
 
+class SpeedTest(unittest.TestCase):
+    def test_full_speed(self):
+        """Windows 要能解除背景限速；其他系統什麼都不做"""
+        from server.speed import full_speed
+        self.assertEqual(full_speed(), sys.platform == "win32")
+
+
 class DemoTest(unittest.TestCase):
     def test_demo_raises_left_hand(self):
         demo = DemoPose()
@@ -163,6 +170,43 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(r["ok"])
             r = await (await client.post("/api/asr", data=b"x")).json()
             self.assertFalse(r["ok"])
+
+    async def test_need_skips_unused_detectors(self):
+        """只看手的遊戲說不要全身骨架，就不能再跑；沒有網頁連著就都不跑；別的網頁還要骨架時要照跑"""
+        import asyncio
+        from aiohttp.test_utils import TestClient, TestServer
+
+        class CountingPose(DemoPose):
+            calls = 0
+
+            def detect(self, frame):
+                self.calls += 1
+                return super().detect(frame)
+
+        async def until(ws, ok):
+            for _ in range(60):
+                msg = await ws.receive_json(timeout=5)
+                if msg["type"] == "pose" and ok(msg):
+                    return
+            self.fail("等不到想要的辨識結果")
+
+        det = CountingPose()
+        app = build_app({}, DemoSource(), det, modules={"hands": hands_mod.DemoHands()})
+        async with TestClient(TestServer(app)) as client:
+            await asyncio.sleep(0.3)
+            self.assertEqual(det.calls, 0)                       # 沒有人連線
+            ws = await client.ws_connect("/ws")
+            await until(ws, lambda m: m["people"])               # 沒說就是全部都要
+            await ws.send_str("不是 JSON")                        # 亂送不能斷線
+            await ws.send_json({"type": "need", "pose": False, "hands": True})
+            await until(ws, lambda m: not m["people"])
+            calls = det.calls
+            await until(ws, lambda m: m["hands"])
+            self.assertEqual(det.calls, calls)
+            other = await client.ws_connect("/ws")               # 另一個網頁要骨架
+            await until(other, lambda m: m["people"])
+            await other.close()
+            await ws.close()
 
     async def test_cors_for_double_clicked_page(self):
         """用滑鼠點兩下打開的 index.html（Origin: null）可以用聊天和狀態；別的網站不行"""
