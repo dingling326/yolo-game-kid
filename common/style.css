@@ -599,6 +599,18 @@ body:has(.stage.live) .buddy-panel:not(.expanded) .buddy-status { display: none;
   font-size: 22px; line-height: 1; cursor: pointer; pointer-events: auto;
 }
 .arc-prompt.emoji { font-size: clamp(40px, 7vw, 76px); }
+/* 氣球射飛鏢（dart.js） */
+.dart-field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: auto; cursor: crosshair; touch-action: none; font-family: var(--font); }
+.dart-field ~ .arc-top, .dart-hint { background: #fffaf0; border: 4px solid #4b3427; box-shadow: 0 5px 0 #4b3427; }
+.dart-field ~ .arc-top { min-width: min(360px, 80%); padding: 6px 26px 12px; border-radius: 20px; }
+.stage .bar.dart-time { height: 11px; margin-top: 4px; background: #f6e7c6; border: 2px solid #4b3427; }
+.stage .bar.dart-time > i { background: #ffc230; }
+.dart-hint {
+  position: absolute; left: 50%; bottom: 2.5%; transform: translateX(-50%); padding: 8px 26px; border-radius: 999px; white-space: nowrap;
+  color: #4b3427; font-size: clamp(17px, 2.4vw, 25px); font-weight: 800; pointer-events: none;
+}
+.dart-hint[hidden] { display: none; }
+.dart-field ~ .arc-msg { border: 4px solid #4b3427; box-shadow: 0 5px 0 #4b3427; }
 /* 長條形的泡泡：放英文單字 */
 .ball.word { height: 12%; aspect-ratio: auto; width: auto; min-width: 16%; padding: 0 16px; border-radius: 999px; white-space: nowrap; font-size: clamp(20px, 3.4vw, 36px); }
 .ball.word.w2 { font-size: clamp(17px, 2.8vw, 30px); padding: 0 12px; }

@@ -2,7 +2,7 @@
 //
 //   · 辨識服務有開的話，網頁一打開熊熊就出現在右下角、開始聽（瀏覽器規定要先點過畫面，點任何地方就開始）
 //   · 小朋友說的話先比對指令（「數學」「回首頁」「再玩一次」…）；不是指令，就是在跟熊熊聊天
-//   · 熊熊也是機器人（robot.js）：「熊熊，開答案接球」「我想玩低年級的連連看」就幫你開遊戲，
+//   · 熊熊也是機器人（robot.js）：「熊熊，開氣球射飛鏢」「我想玩低年級的連連看」就幫你開遊戲，
 //     會點頭、揮手、鞠躬；接上真的機器人（config.json 的 robot.mode: platform）時，熊熊說的話由機器人說
 //     叫熊熊也可以叫「機器人」
 //   · 熊熊一律稱呼使用者「小朋友」；玩遊戲答題的時候只給提示，不直接說答案
@@ -20,7 +20,7 @@ const API = `http://${Kid.pose.host}`;
 
 const NAME = '熊熊';
 const WAKE = ['熊熊', '小熊', '熊熊熊熊', '雄雄', '熊'];
-const CALL = ['熊熊', '小熊', '雄雄', '機器人', '機械人', '雞器人'];   // 一句話用這些開頭＝在叫熊熊做事（「熊熊，開答案接球」）
+const CALL = ['熊熊', '小熊', '雄雄', '機器人', '機械人', '雞器人'];   // 一句話用這些開頭＝在叫熊熊做事（「熊熊，開氣球射飛鏢」）
 const FACE = '🐻';
 const USER = '小朋友';         // 怎麼稱呼使用者
 
@@ -86,12 +86,12 @@ function buildUi() {
       muteBtn),
     el('div', { class: 'buddy-type' }, text, el('button', { type: 'button', text: '送出', onclick: send })),
     error,
-    el('p', { class: 'buddy-note', text: `說「${NAME}，開答案接球」${NAME}就幫你打開遊戲。說「${NAME}安靜一下」${NAME}就不回話，說「${NAME}」再叫醒他。聲音在這台電腦辨識，對話不會存檔。` }),
+    el('p', { class: 'buddy-note', text: `說「${NAME}，開氣球射飛鏢」${NAME}就幫你打開遊戲。說「${NAME}安靜一下」${NAME}就不回話，說「${NAME}」再叫醒他。聲音在這台電腦辨識，對話不會存檔。` }),
     robotNote,
     el('button', { class: 'buddy-clear', type: 'button', text: '清除這次的對話',
       onclick: () => { st.history = []; st.log = []; st.lastReply = ''; renderLog(); greet(); } }));
   const panel = el('section', { class: 'buddy-panel', 'aria-label': NAME, hidden: true },
-    head, sayBox, body);      // 選遊戲用說的（或打字）：「熊熊，開答案接球」
+    head, sayBox, body);      // 選遊戲用說的（或打字）：「熊熊，開氣球射飛鏢」
   const expand = (open) => {
     panel.classList.toggle('expanded', open);
     head.setAttribute('aria-expanded', String(open));

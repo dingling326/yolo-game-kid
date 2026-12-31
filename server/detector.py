@@ -14,11 +14,17 @@ class YoloPose:
 
     def __init__(self, model_path, conf=0.5, iou=0.45, max_people=3, device="auto"):
         """device：auto＝有顯示卡就用（要另外裝 onnxruntime-gpu 或 onnxruntime-directml）；cpu＝只用 CPU"""
+        import os
         import onnxruntime as ort
         available = ort.get_available_providers()
         providers = [] if device == "cpu" else [
             p for p in ("CUDAExecutionProvider", "DmlExecutionProvider") if p in available]
-        self.session = ort.InferenceSession(str(model_path), providers=providers + ["CPUExecutionProvider"])
+        # 預設會用滿所有核心，算完還空轉等下一張；手部辨識、語音、瀏覽器就會被擠到卡頓。
+        # 最多用 4 個、不空轉：速度差不多，CPU 用量少一半以上
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = max(1, min(4, (os.cpu_count() or 4) // 2))
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.session = ort.InferenceSession(str(model_path), opts, providers=providers + ["CPUExecutionProvider"])
         inp = self.session.get_inputs()[0]
         self.input_name = inp.name
         self.size = inp.shape[2] if isinstance(inp.shape[2], int) else 640

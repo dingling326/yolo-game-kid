@@ -1,6 +1,6 @@
 // arcade.js：國英數的「動手」玩法。有攝影機就用手玩（跟首頁一樣只看手掌）；沒有攝影機，用滑鼠或手指點也可以。
 //
-//   catch    答案接球：題目在上面，答案泡泡從天而降，用手去接（打）正確的那一顆
+//   catch    接球（英文的聽音辨字接球）：題目在上面，答案泡泡從天而降，用手去接（打）正確的那一顆
 //   sides    左右選邊站：畫面分左右兩邊，身體移到答案的那一邊，站 1 秒就是選它（這個看身體，不看手）
 //   connect  數字連連看：畫面上散著數字泡泡，照順序（或照規律）一個一個用手碰
 //   whack    打地鼠：畫面上有很多字卡，聽聲音（或看提示），用手打正確的字
@@ -53,10 +53,13 @@ function handPoints(people, hands, slack) {
  *  手部辨識沒開：照舊畫骨架 */
 const marks = new WeakMap();      // 每個舞台自己的 🖐️（幾隻手就幾個）
 function drawHands(stage, people, hands, view) {
+  if (!handMode()) stage.people(people, view);
+  drawMarks(stage, handMode() ? handPoints(people, hands) : []);
+}
+/** 在這些位置（舞台座標）放 🖐️，多的收起來 */
+function drawMarks(stage, pts) {
   const pool = marks.get(stage) || [];
   marks.set(stage, pool);
-  const pts = handMode() ? handPoints(people, hands) : [];
-  if (!handMode()) stage.people(people, view);
   while (pool.length < pts.length) {
     const mark = el('div', { class: 'hand-mark' }, el('span', { text: '🖐️' }));
     stage.overlay.append(mark);
@@ -139,7 +142,9 @@ function hud(list = [], fallback = '') {
 
 const NEAR = '坐或站在鏡頭前面，把手舉到鏡頭看得到的地方；用食指去碰。';
 
-// ================================================================ 答案接球
+Kid.arcade = { hud, handMode, drawHands, drawMarks };      // 給 dart.js（氣球射飛鏢）用
+
+// ================================================================ 接球
 // cfg：{ title, tip, fall: 泡泡掉一個畫面高要幾秒, wide: 泡泡是長條形（英文單字）,
 //        questions: [{ label, prompt, say: 唸出來的字, lang, answer, choices, explain, review }] }
 Kid.engines.catch = (host, cfg, api) => {
