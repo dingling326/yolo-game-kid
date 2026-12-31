@@ -95,6 +95,19 @@ class RobotTest(unittest.TestCase):
 
 
 class ServerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_icon_files(self):
+        """Twemoji 圖檔和「我的圖案」資料夾要讀得到，資料夾外面的檔案不能讀"""
+        from urllib.parse import quote
+        from aiohttp.test_utils import TestClient, TestServer
+        app = build_app({}, DemoSource(), DemoPose())
+        async with TestClient(TestServer(app)) as client:
+            self.assertEqual((await client.get("/assets/emoji/2b50.svg")).status, 200)
+            self.assertEqual((await client.get("/" + quote("我的圖案/說明.txt"))).status, 200)
+            self.assertEqual((await client.get("/" + quote("我的圖案/沒有這張.png"))).status, 404)
+            self.assertEqual((await client.get("/" + quote("我的圖案/..%2Fconfig.json", safe="/%"))).status, 404)
+            self.assertEqual((await client.get("/server/config.py")).status, 404)
+            self.assertEqual((await client.get("/api/status")).status, 200)
+
     async def test_robot_api(self):
         from aiohttp.test_utils import TestClient, TestServer
         rules = {"cooldown_s": 0.0, "max_say_length": 100, "skills": ["gesture.wave"], "expressions": ["happy"]}

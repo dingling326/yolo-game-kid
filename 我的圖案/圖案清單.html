@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>我的圖案：檔名對照</title>
+<style>
+  body { font-family: system-ui, "Microsoft JhengHei", sans-serif; margin: 24px; background: #fff7e8; color: #3a2a1a; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .how { background: #fff; border: 3px solid #5b3a1e; border-radius: 14px; padding: 12px 18px; margin-bottom: 16px; line-height: 1.7; }
+  .how b { color: #c0392b; }
+  .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .bar input { font-size: 18px; padding: 8px 12px; border: 2px solid #5b3a1e; border-radius: 10px; width: 260px; }
+  .bar label { font-size: 16px; }
+  .count { color: #7a6650; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .grid h2 { grid-column: 1 / -1; font-size: 19px; margin: 14px 0 0; padding-bottom: 4px; border-bottom: 2px solid #e2d3bd; }
+  .grid h2[hidden] { display: none; }
+  .card[hidden] { display: none; }
+  .card { background: #fff; border: 2px solid #e2d3bd; border-radius: 12px; padding: 10px; display: flex; gap: 10px; align-items: center; }
+  .card.has { border-color: #1f9d63; box-shadow: 0 0 0 2px #1f9d6333; }
+  .pics { display: flex; gap: 4px; }
+  .pic { width: 56px; height: 56px; border-radius: 8px; background: #f6efe3 center / 80% no-repeat; }
+  .pic.own { background-color: transparent; background-image: none; position: relative;
+    background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+  .pic.own img { width: 100%; height: 100%; object-fit: contain; }
+  .info { min-width: 0; }
+  .info b { font-size: 18px; display: block; cursor: pointer; }
+  .info b:hover { text-decoration: underline; }
+  .info small { color: #7a6650; display: block; word-break: break-all; }
+  .ok { color: #1f9d63; font-weight: 700; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: #fff;
+    padding: 10px 18px; border-radius: 10px; opacity: 0; transition: opacity .2s; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<h1>我的圖案：檔名對照</h1>
+<div class="how">
+  想換掉遊戲裡的哪個圖案，就把圖片<b>存成下面的檔名</b>，放進這個「我的圖案」資料夾，<b>重新整理遊戲</b>就會換上。<br>
+  ・檔名用中文或英文都可以，例如 <code>蘋果.png</code> 或 <code>apple.png</code>（點一下名字就會複製檔名）。<br>
+  ・請用<b>透明背景的 PNG</b>（也可以用 webp、svg）。白底的圖會變成一塊白色方塊：可以用 Windows 小畫家的「移除背景」，或專案的 tools\make_icons.py 去背。<br>
+  ・正方形、物件置中最好看，256×256 左右就夠了。<br>
+  ・不想用了，把圖刪掉就會換回原本的圖案。這一頁重新整理，有自己圖的會變<span class="ok">綠框</span>。
+</div>
+<div class="bar">
+  <input id="q" placeholder="搜尋：蘋果、dog、星星…">
+  <label><input type="checkbox" id="only"> 只看已經換好的</label>
+  <span class="count" id="count"></span>
+</div>
+<div class="grid" id="grid"></div>
+<div id="toast"></div>
+
+<script src="../assets/emoji/list.js"></script>
+<script src="../assets/emoji/names.js"></script>
+<script>
+const EXTS = ['png', 'webp', 'svg'];
+const ROWS = window.KID_EMOJI_NAMES || [];
+const NAMES = Object.fromEntries(ROWS.filter(([c]) => c !== '#'));
+// 照 names.js 的順序；names.js 沒寫到的（新加的 emoji）放最後「其他」
+const extra = (window.KID_EMOJI || '').split(' ').filter((c) => c && !NAMES[c]);
+const items = [...ROWS, ...(extra.length ? [['#', '其他（還沒取名字，用代碼當檔名）'], ...extra.map((c) => [c, ''])] : [])];
+const charOf = (code) => String.fromCodePoint(...code.split('-').map((h) => parseInt(h, 16)));
+const grid = document.getElementById('grid');
+const cards = [];
+
+const tryLoad = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = encodeURI(src); });
+const toast = (t) => { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1400); };
+
+let section = null;
+for (const [code, label] of items) {
+  if (code === '#') {
+    section = document.createElement('h2');
+    section.textContent = label;
+    grid.append(section);
+    continue;
+  }
+  const names = (label || '').split(' ').filter(Boolean);
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.search = [...names, code, charOf(code)].join(' ').toLowerCase();
+  const pics = document.createElement('div');
+  pics.className = 'pics';
+  const pic = document.createElement('div');
+  pic.className = 'pic';
+  pic.title = '現在的圖（Twemoji）';
+  pic.style.backgroundImage = `url("../assets/emoji/${code}.svg")`;
+  pics.append(pic);
+  const info = document.createElement('div');
+  info.className = 'info';
+  const main = document.createElement('b');
+  main.textContent = (names[0] || code) + '.png';
+  main.title = '點一下複製檔名';
+  main.onclick = () => { navigator.clipboard?.writeText(main.textContent); toast('已複製：' + main.textContent); };
+  const other = document.createElement('small');
+  other.textContent = '也可以：' + [...names.slice(1), code].map((n) => n + '.png').join('、');
+  const status = document.createElement('small');
+  info.append(main, other, status);
+  card.append(pics, info);
+  card.section = section;
+  grid.append(card);
+  cards.push(card);
+
+  (async () => {
+    for (const name of [...names, code]) for (const ext of EXTS) {
+      const src = `${name}.${ext}`;
+      if (await tryLoad(src)) {
+        const own = document.createElement('div');
+        own.className = 'pic own';
+        own.title = '你的圖';
+        const img = document.createElement('img');
+        img.src = encodeURI(src);
+        own.append(img);
+        pics.append(own);
+        card.classList.add('has');
+        status.innerHTML = '<span class="ok">✓ 使用中：</span>';
+        status.append(src);
+        filter();
+        return;
+      }
+    }
+  })();
+}
+
+const filter = () => {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const only = document.getElementById('only').checked;
+  let shown = 0, has = 0;
+  const visible = new Set();
+  for (const c of cards) {
+    const ok = (!q || c.dataset.search.includes(q)) && (!only || c.classList.contains('has'));
+    c.hidden = !ok;
+    shown += ok;
+    has += c.classList.contains('has');
+    if (ok) visible.add(c.section);
+  }
+  grid.querySelectorAll('h2').forEach((h) => { h.hidden = !visible.has(h); });
+  document.getElementById('count').textContent = `共 ${cards.length} 個圖案，已換 ${has} 個，顯示 ${shown} 個`;
+};
+document.getElementById('q').oninput = filter;
+document.getElementById('only').onchange = filter;
+filter();
+</script>
+</body>
+</html>

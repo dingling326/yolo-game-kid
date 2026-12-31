@@ -490,9 +490,17 @@ Kid.engines.simon = (host, cfg, api) => {
   api.progress(0, steps.length, 'Ready?');
 
   const speak = () => { saidAt = performance.now(); Kid.speak(line, 'en-US', 0.8, true); };
+  /** 示範圖：有熊熊的圖（step.img）就放圖，圖還沒做或載不到就畫示範小人 */
+  function demo() {
+    if (!step.img) return figure(mv.fig);
+    const fig = mv.fig;
+    const pic = el('img', { class: `move-pic${step.flip ? ' flip' : ''}`, src: step.img, alt: step.zh });
+    pic.onerror = () => pic.replaceWith(figure(fig));
+    return pic;
+  }
   function hint() {
     hinted = true;
-    figBox.replaceChildren(figure(mv.fig));
+    figBox.replaceChildren(demo());
     setName(nameEl, step.zh);
     card.hidden = false;
   }
@@ -534,7 +542,7 @@ Kid.engines.simon = (host, cfg, api) => {
     banner.classList.toggle('bad', !good);
     banner.hidden = false;
     if (!hinted && !trap) hint();                 // 做完（或沒做出來）都給看一次示範和中文
-    else if (trap) { setName(nameEl, step.zh); figBox.replaceChildren(figure(mv.fig)); card.hidden = false; }
+    else if (trap) { setName(nameEl, step.zh); figBox.replaceChildren(demo()); card.hidden = false; }
     restUntil = now + (good ? 1600 : 3200);
   }
 

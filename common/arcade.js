@@ -4,7 +4,7 @@
 //   sides    左右選邊站：畫面分左右兩邊，身體移到答案的那一邊，站 1 秒就是選它（這個看身體，不看手）
 //   connect  數字連連看：畫面上散著數字泡泡，照順序（或照規律）一個一個用手碰
 //   whack    打地鼠：畫面上有很多字卡，聽聲音（或看提示），用手打正確的字
-//   line     排隊：用手抓住語詞（碰 0.3 秒就黏在手上），拖到上面的格子放下，排成一句話
+//   line     排隊：✊ 握拳抓住語詞，移到上面的格子 🖐️ 張開手放下，排成一句話（游標在手掌中心）
 //
 // 選邊站以外只用手部辨識的食指尖（跟首頁的 🖐️ 游標一樣），不看身體；辨識服務沒開手部辨識時，才退回用舉起來的手腕。
 // 攝影機舞台、開始畫面是 body.js 的 Kid.body.game()。
@@ -634,13 +634,126 @@ function archBest(balls, field, top) {
   return { gap: best.gap, pos: best.pos.map((p) => ({ x: p.x / W, y: p.y / H })) };
 }
 
+// 槌子：手靠近字卡就出現在字卡旁邊，手停在字卡上會越舉越高，時間到就敲下去。
+// 畫法（viewBox 0～100）：握把橫放，尾巴在 (92, 60)，是轉動的中心；槌頭直立在左邊，往下敲的那一面在 (22, 82)。
+// 轉 0 度是「敲到了」（握把水平），轉正的角度是把槌頭往上舉（槌頭一直在同一顆字卡的上方）。
+const MALLET_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true">
+  <line x1="92" y1="60" x2="34" y2="60" stroke="#6b3f1d" stroke-width="12" stroke-linecap="round"/>
+  <line x1="92" y1="60" x2="34" y2="60" stroke="#c88a4a" stroke-width="7" stroke-linecap="round"/>
+  <rect x="9" y="38" width="26" height="44" rx="7" fill="#c94a27" stroke="#6b2a14" stroke-width="3"/>
+  <rect x="9" y="38" width="26" height="9" rx="5" fill="#f2c38a" stroke="#6b2a14" stroke-width="3"/>
+  <rect x="9" y="73" width="26" height="9" rx="5" fill="#f2c38a" stroke="#6b2a14" stroke-width="3"/>
+  <rect x="13" y="50" width="5" height="20" rx="2.5" fill="#fff" opacity=".35"/></svg>`;
+const MALLET_UP = 30;         // 手靠近時舉起來的角度
+const MALLET_WIND = 25;       // 手停在字卡上：再往後舉多少（越久越高）
+const STRIKE_MS = 380;        // 敲一下的動畫多長
+const SHARDS = 8;             // 答對的字卡碎成幾塊
+
+// 指指看（cfg.point）：不用槌子，選了答案之後出現一隻手指著選的那顆字卡。
+// 畫法（viewBox 0～120 × 0～80）：手朝右指，指尖在 (118, 27)。字卡在畫面右半邊時把手左右翻過來，從右邊指過去。
+const POINTER_SVG = `<svg viewBox="0 0 120 80" aria-hidden="true">
+  <rect x="3" y="18" width="22" height="48" rx="6" fill="#4a90d9" stroke="#2b5d8f" stroke-width="3"/>
+  <rect x="20" y="16" width="50" height="52" rx="18" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <rect x="50" y="37" width="25" height="11" rx="5.5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <rect x="50" y="47" width="23" height="11" rx="5.5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <rect x="48" y="57" width="20" height="10" rx="5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <rect x="48" y="18" width="70" height="18" rx="9" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <rect x="28" y="28" width="32" height="12" rx="6" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
+  <ellipse cx="108" cy="23" rx="5" ry="2.5" fill="#fff" opacity=".6"/></svg>`;
+const POINT_WRONG_MS = 1100;  // 選錯：手指多久就收起來
+
 Kid.engines.whack = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
   const ui = hud(qs);
   const field = el('div', { class: 'arc-field' });
+  const mallet = el('div', { class: 'mallet', hidden: true });
+  mallet.innerHTML = MALLET_SVG;
+  const pointer = el('div', { class: 'pointer-hand', hidden: true });
+  pointer.innerHTML = POINTER_SVG;
   const hold = dwell();
   let i = -1, q = null, balls = [], left = 0, wrongs = 0, correct = 0, state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
+  let strikeUntil = 0, pointTok = 0;
+
+  /** 指指看：手出現在字卡旁邊、指著它，戳兩下；ms 有給就過一下收起來 */
+  function pointAt(ball, ms) {
+    const fr = field.getBoundingClientRect(), r = ball.node.getBoundingClientRect();
+    const W = Math.max(70, r.height * 1.5), H = (W * 80) / 120;
+    const fromRight = r.left + r.width / 2 - fr.left > fr.width / 2;      // 字卡在右半邊：手從右邊指
+    pointer.style.width = `${W}px`;
+    pointer.style.height = `${H}px`;
+    pointer.style.left = `${fromRight ? r.right - fr.left - W * (2 / 120) : r.left - fr.left - W * (118 / 120)}px`;
+    pointer.style.top = `${r.top - fr.top + r.height / 2 - H * (27 / 80)}px`;
+    pointer.classList.toggle('flip', fromRight);
+    pointer.classList.remove('poke');
+    pointer.hidden = false;
+    void pointer.offsetWidth;                        // 重新播放戳一戳的動畫
+    pointer.classList.add('poke');
+    const tok = ++pointTok;
+    if (ms) api.later(() => { if (tok === pointTok) pointer.hidden = true; }, ms);
+  }
+  const hidePointer = () => { pointTok += 1; pointer.hidden = true; };
+
+  /** 把槌子放到這顆字卡旁邊、轉到 angle 度（0 是敲到） */
+  function aimAt(ball, angle) {
+    const fr = field.getBoundingClientRect(), r = ball.node.getBoundingClientRect();
+    const S = Math.max(r.height, Math.min(r.width, r.height * 1.6)) * 1.5;
+    mallet.style.width = mallet.style.height = `${S}px`;
+    // 敲的那一面 (22%, 82%) 對準字卡中間偏上
+    mallet.style.left = `${r.left - fr.left + r.width / 2 - 0.22 * S}px`;
+    mallet.style.top = `${r.top - fr.top + r.height * 0.32 - 0.82 * S}px`;
+    setAngle(angle, S);
+    mallet.hidden = false;
+  }
+  /** 轉槌子：握把繞著尾巴轉，同時往左挪一點，讓槌頭一直在這顆字卡的正上方 */
+  function setAngle(angle, S = mallet.offsetWidth) {
+    mallet.style.setProperty('--a', `${angle}deg`);
+    mallet.style.setProperty('--tx', `${-0.7 * S * (1 - Math.cos((angle * Math.PI) / 180))}px`);
+  }
+  /** 敲下去（手或滑鼠都會） */
+  function swing(ball) {
+    aimAt(ball, MALLET_UP);
+    void mallet.offsetWidth;                         // 先舉起來，再敲下去，動畫才看得到
+    mallet.classList.add('strike');
+    setAngle(0);
+    strikeUntil = performance.now() + STRIKE_MS;
+    Kid.sound.play('hit');
+    const fr = field.getBoundingClientRect(), r = ball.node.getBoundingClientRect();
+    const pow = el('div', { class: 'whack-pow' });
+    pow.style.left = `${r.left - fr.left + r.width / 2}px`;
+    pow.style.top = `${r.top - fr.top + r.height * 0.32}px`;
+    pow.style.width = pow.style.height = `${r.height * 0.9}px`;
+    api.later(() => { field.append(pow); api.later(() => pow.remove(), 450); }, 80);
+  }
+  /** 答對：變綠色、裂開，再碎成好幾塊飛出去 */
+  function smash(ball) {
+    const node = ball.node;
+    node.classList.add('crack');
+    api.later(() => {
+      if (!node.isConnected) return;
+      const w = node.offsetWidth, h = node.offsetHeight;
+      const cls = [...node.classList].filter((c) => !['mole', 'hint', 'crack', 'shake'].includes(c)).join(' ');
+      const turn = Math.random() * Math.PI * 2;
+      for (let k = 0; k < SHARDS; k++) {
+        const a1 = turn + (k / SHARDS) * Math.PI * 2, a2 = turn + ((k + 1) / SHARDS) * Math.PI * 2, am = (a1 + a2) / 2;
+        const pt = (a) => `${50 + 75 * Math.cos(a)}% ${50 + 75 * Math.sin(a)}%`;
+        const piece = el('div', { class: `${cls} shard`, 'aria-hidden': 'true' });
+        piece.innerHTML = node.innerHTML;
+        piece.style.left = node.style.left;
+        piece.style.top = node.style.top;
+        piece.style.width = `${w}px`;
+        piece.style.height = `${h}px`;
+        piece.style.clipPath = `polygon(50% 50%, ${pt(a1)}, ${pt(am)}, ${pt(a2)})`;
+        const fly = (0.7 + Math.random() * 0.5) * h;
+        piece.style.setProperty('--dx', `${Math.cos(am) * fly}px`);
+        piece.style.setProperty('--dy', `${Math.sin(am) * fly + h * 0.35}px`);      // 碎片往外飛，也往下掉一點
+        piece.style.setProperty('--rot', `${(Math.random() - 0.5) * 240}deg`);
+        field.append(piece);
+        api.later(() => piece.remove(), 900);
+      }
+      node.classList.add('smashed');
+    }, 170);
+  }
   const say = () => { if (q?.say && !ended) Kid.speak(q.say, q.lang || 'zh-TW', 0.8, true); };
   const again = el('button', { class: 'arc-speak', type: 'button', text: '🔊', title: '再聽一次', onclick: say });
   ui.top.append(again);
@@ -657,6 +770,7 @@ Kid.engines.whack = (host, cfg, api) => {
     ui.prompt.classList.toggle('plain-han', !!q.plain);      // 看注音就知道答案的題目：字卡不加注音
     field.classList.toggle('plain-han', !!q.plain);
     ui.msg.hidden = true;
+    hidePointer();
     again.hidden = !q.say;
     balls = q.cards.map((c) => makeBall(c, 0.5, 0.5, (b) => tap(b), cfg.wide));
     for (const b of balls) b.node.classList.add('mole');
@@ -678,10 +792,11 @@ Kid.engines.whack = (host, cfg, api) => {
     if (ok) {
       if (!wrongs) correct += 1;
       Kid.sound.play('right');
-      ui.say('good', '打到了！🎉', q.explain);
+      ui.say('good', cfg.point ? '答對了！🎉' : '打到了！🎉', q.explain);
     } else {
       if (!wrongs) mistakes.push({ q: q.review || q.prompt, a: q.answers.join('、'), explain: q.explain });
       Kid.sound.play('wrong');
+      if (cfg.point) { const ans = balls.find((b) => q.answers.includes(b.text)); if (ans) pointAt(ans); }   // 時間到：手指出正確答案
       ui.say('bad', `時間到！答案是「${q.answers.join('、')}」`, q.explain);
     }
     if (q.after) api.later(() => Kid.speak(q.after, q.lang || 'en-US', 0.8), 500);      // 答完唸一次，順便學發音
@@ -690,10 +805,15 @@ Kid.engines.whack = (host, cfg, api) => {
 
   function tap(ball) {
     if (state !== 'play' || ball.node.disabled) return;
-    if (q.answers.includes(ball.text)) {
+    const ok = q.answers.includes(ball.text);
+    if (cfg.point) pointAt(ball, ok ? 0 : POINT_WRONG_MS);       // 指指看：手指著選的字卡（答對就一直指著）
+    else swing(ball);
+    if (ok) {
       ball.node.classList.remove('hint');
       ball.node.classList.add('right');
       ball.node.disabled = true;
+      if (cfg.point) ball.node.classList.add('picked');
+      else smash(ball);
       left -= 1;
       if (left <= 0) { settle(true); return; }
       Kid.sound.play('pick');
@@ -704,20 +824,32 @@ Kid.engines.whack = (host, cfg, api) => {
     if (wrongs === 1) mistakes.push({ q: q.review || q.prompt, a: q.answers.join('、'), explain: q.explain });
     Kid.sound.play('wrong');
     ball.node.disabled = true;
-    ball.node.classList.add('shake');
+    ball.node.classList.add('shake', 'wrong');
     ui.say('bad', `不是「${ball.text}」，再找找看`);
     if (wrongs >= 2) for (const b of balls) if (q.answers.includes(b.text) && !b.node.disabled) b.node.classList.add('hint');
   }
 
   Kid.body.game(host, {
     title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
-    start(stage) { stage.overlay.append(field, ui.top, ui.msg); next(); },
+    start(stage) { stage.overlay.append(field, ui.top, ui.msg, cfg.point ? pointer : mallet); next(); },
     frame({ now, people, hands, view, stage }) {
       drawHands(stage, people, hands, view);
-      if (ended) return;
-      if (state === 'pause') { if (now >= pauseUntil) next(); return; }
-      if (state !== 'play') return;
-      const got = hold(touched(balls, handPoints(people, hands, 0), stage), now);
+      const striking = now < strikeUntil;
+      if (!striking) mallet.classList.remove('strike');
+      if (ended || state !== 'play') {
+        if (!striking) mallet.hidden = true;
+        if (!ended && state === 'pause' && now >= pauseUntil) next();
+        return;
+      }
+      const pts = handPoints(people, hands, 0);
+      const hit = touched(balls, pts, stage);
+      const got = hold(hit, now);
+      // 槌子：手靠近哪一顆就出現在哪一顆旁邊；停在上面越久舉越高（跟字卡變黃的進度一樣）
+      if (!cfg.point && !striking && !got) {
+        const near = hit || touched(balls, pts, stage, 1.8);
+        if (near) aimAt(near, MALLET_UP + MALLET_WIND * (hit ? parseFloat(hit.node.style.getPropertyValue('--p')) || 0 : 0));
+        else mallet.hidden = true;
+      }
       if (got) tap(got);
       if (state === 'play' && now - t0 > (cfg.timeout || 25) * 1000) settle(false);
     },
@@ -726,112 +858,244 @@ Kid.engines.whack = (host, cfg, api) => {
 
 // ================================================================ 排隊（把語詞拖到正確的順序）
 // cfg：{ title, tip, timeout: 一題最多幾秒, questions: [{ label, answer: [語詞…], alts: [[這樣排也算對]…], note: 整句話 }] }
-// 用手：碰語詞 0.3 秒就黏在手上，帶到上面的格子停 0.4 秒就放下；手放下來（看不到手）語詞會回到原位。
-// 用滑鼠／手指：直接拖；或點一下就放進第一個空格，再點一下拿回來。
-const DROP_MS = 400;
+// 版面：答案格在上面排成一整排（像一句話），打亂的語詞分在左右兩欄（左手拿左邊、右手拿右邊，中間留給人站）。
+// 用手（手部辨識）：游標在手掌中心；🖐️ 張開手移到語詞上，✊ 握拳就抓起來，移到格子上張開手就放下。
+// 沒開手部辨識：退回用舉起來的手腕，碰語詞 0.3 秒抓起來、在格子上停 0.4 秒放下。
+// 用滑鼠／手指：直接拖；或點一下就放進第一個空格。
+// 每放一格馬上判斷：對的變綠色、鎖住（拿不走、也不會被換掉）；錯的變紅色，0.6 秒後飛回原位。
+// 計分：這一題有放錯過就不算「一次就對」；同一題錯 3 次，下一個該放的語詞會閃爍提示；時間到才公布答案。
+const DROP_MS = 400;          // 沒有手部辨識：在格子上停多久放下
+const BOUNCE_MS = 600;        // 放錯的語詞停在格子上多久再飛回去
+const FIST_MS = 150;          // 握拳要維持多久才算「抓」
+const OPEN_MS = 200;          // 張開要維持多久才算「放」（偶爾認錯一兩格畫面不會掉）
+const GRAB_WINDOW = 450;      // 握拳之後這麼久之內碰到語詞都算抓到（先握拳再移過去也可以）
+const HINT_AFTER = 3;         // 同一題錯幾次開始提示
+
+/** 手掌：手部辨識每隻手的手掌中心（手腕＋四根指根的平均），加上平滑、握拳／張開的判斷。
+ *  回傳每一格的手 [{ id, x, y, closed, closedAt }]，x、y 是舞台座標 0～1 */
+function palmTracker() {
+  let tracks = [], nextId = 1;
+  return (hands, now) => {
+    const seen = new Set();
+    for (const h of hands) {
+      const kp = h.kp;
+      if (!kp || kp.length < 21) continue;
+      const ids = [0, 5, 9, 13, 17];
+      const cx = ids.reduce((s, i) => s + kp[i][0], 0) / ids.length;
+      const cy = ids.reduce((s, i) => s + kp[i][1], 0) / ids.length;
+      const p = Kid.body.toStage(1 - cx, cy);
+      const four = (h.fingers || []).slice(1);                     // 食指～小指
+      const fist = four.length === 4 && four.every((f) => !f);
+      const open = four.filter(Boolean).length >= 3;
+      // 跟上一格最近的那隻手配對（同一隻手才會平滑、記得有沒有握拳）
+      let tr = null, best = 0.22;
+      for (const t of tracks) {
+        if (seen.has(t)) continue;
+        const d = Math.hypot((t.x - p.x) * (Kid.pose.aspect || 4 / 3), t.y - p.y);
+        if (d < best) { best = d; tr = t; }
+      }
+      if (!tr) {
+        tr = { id: nextId++, x: p.x, y: p.y, closed: false, closedAt: 0, fistT: 0, openT: 0, at: now };
+        tracks.push(tr);
+      }
+      const dt = Math.min(200, now - tr.at);
+      // 平滑：手動得快就跟得快，手幾乎不動就壓住抖動
+      const move = Math.hypot(p.x - tr.x, p.y - tr.y);
+      const a = Math.min(0.85, 0.3 + move * 6);
+      tr.x += (p.x - tr.x) * a;
+      tr.y += (p.y - tr.y) * a;
+      if (fist) { tr.openT = 0; tr.fistT += dt; if (!tr.closed && tr.fistT >= FIST_MS) { tr.closed = true; tr.closedAt = now; } }
+      else if (open) { tr.fistT = 0; tr.openT += dt; if (tr.closed && tr.openT >= OPEN_MS) tr.closed = false; }
+      tr.at = now;
+      seen.add(tr);
+    }
+    tracks = tracks.filter((t) => seen.has(t) || now - t.at < 300);      // 短暫看不到手：先留著
+    return tracks;
+  };
+}
+
+/** 在手掌的位置畫 🖐️／✊ */
+const palmMarks = new WeakMap();
+function drawPalms(stage, palms) {
+  const pool = palmMarks.get(stage) || [];
+  palmMarks.set(stage, pool);
+  while (pool.length < palms.length) {
+    const span = el('span', { text: '🖐️' });
+    const mark = el('div', { class: 'hand-mark palm' }, span);
+    stage.overlay.append(mark);
+    pool.push(mark);
+  }
+  pool.forEach((mark, k) => {
+    const h = palms[k];
+    mark.hidden = !h;
+    if (!h) return;
+    mark.style.left = `${h.x * 100}%`;
+    mark.style.top = `${h.y * 100}%`;
+    mark.classList.toggle('fist', h.closed);
+    mark.firstChild.textContent = h.closed ? '✊' : '🖐️';
+  });
+}
+
 Kid.engines.line = (host, cfg, api) => {
   const qs = cfg.questions;
   const mistakes = [];
   const ui = hud(qs);
   const field = el('div', { class: 'arc-field' });
+  const hint = el('div', { class: 'arc-msg arc-hint', hidden: true },
+    el('b', { text: '✊ 握拳＝抓　🖐️ 張開＝放' }));
   const grab = dwell();
+  const track = palmTracker();
   let stageNode = null;
   let i = -1, q = null, toks = [], slots = [], slotPos = [], slotNodes = [], tries = 0, correct = 0;
   let state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
-  let held = null, heldAt = null, lost = 0, hover = -1, hoverSince = 0, drag = null;
+  let held = null, heldBy = 0, heldAt = null, lost = 0, hover = -1, hoverSince = 0, drag = null, aim = null;
 
-  /** n 個東西排成一排（超過 5 個排兩排），ys 是每一排的高度 */
-  function spots(n, ys) {
-    const out = [];
-    const counts = n <= 5 ? [n] : [Math.ceil(n / 2), Math.floor(n / 2)];
-    counts.forEach((m, r) => {
-      const step = Math.min(0.2, 0.94 / m);
-      for (let k = 0; k < m; k++) out.push({ x: 0.5 + (k - (m - 1) / 2) * step, y: ys[r], w: step });
-    });
-    return out;
+  /** 答案格：上面排成一整排 */
+  function slotSpots(n) {
+    const step = Math.min(0.2, 0.94 / n);
+    return Array.from({ length: n }, (_, k) => ({ x: 0.5 + (k - (n - 1) / 2) * step, y: 0.27, w: step }));
+  }
+  /** 語詞：分在左右兩欄（左邊多放一個） */
+  function homeSpots(n) {
+    const left = Math.ceil(n / 2), right = n - left;
+    const col = (m, x) => {
+      const step = m > 1 ? Math.min(0.135, 0.42 / (m - 1)) : 0;
+      return Array.from({ length: m }, (_, k) => ({ x, y: 0.45 + k * step, w: 0.19 }));
+    };
+    return [...col(left, 0.13), ...col(right, 0.87)];
   }
   const put = (t) => { t.node.style.left = `${t.x * 100}%`; t.node.style.top = `${t.y * 100}%`; };
+  const fit = (t, w) => { t.node.style.width = `${w * 92}%`; };      // 在格子裡用格子的寬度，回到兩邊用原本的寬度
   const slotAt = (x, y) => slotPos.findIndex((s) => Math.abs(x - s.x) < s.w / 2 && Math.abs(y - s.y) < 0.075);
+  const free = (k) => k >= 0 && !slots[k] && !slotNodes[k].classList.contains('bad');
+  const answers = () => [q.answer, ...(q.alts || [])];
+  /** 跟已經鎖住的格子對得起來的答案（有兩種排法都算對的題目，要一起看） */
+  const possible = () => answers().filter((a) => slots.every((t, k) => !t || a[k] === t.text));
+
   function clearHover() {
-    if (hover >= 0) slotNodes[hover]?.style.removeProperty('--p');
+    if (hover >= 0) { slotNodes[hover]?.style.removeProperty('--p'); slotNodes[hover]?.classList.remove('hot'); }
     hover = -1;
   }
+  function setHover(k, now) {
+    if (k === hover) return;
+    clearHover();
+    if (!free(k)) return;
+    hover = k;
+    hoverSince = now;
+    slotNodes[k].classList.add('hot');
+  }
+  function setAim(t) {
+    if (aim === t) return;
+    aim?.node.classList.remove('aim');
+    aim = t;
+    aim?.node.classList.add('aim');
+  }
   function lift(t, byHand) {
-    if (t.slot !== null) { slots[t.slot] = null; t.slot = null; }
-    t.node.classList.remove('placed', 'shake');
+    setAim(null);
+    t.node.classList.remove('shake', 'hint');
     t.node.classList.add('held');
     t.node.classList.toggle('hand', !!byHand);
   }
   function home(t) {
     if (t.slot !== null) { slots[t.slot] = null; t.slot = null; }
     t.x = t.home.x; t.y = t.home.y;
-    t.node.classList.remove('held', 'hand', 'placed');
+    fit(t, t.home.w);
+    t.node.classList.remove('held', 'hand', 'placed', 'right', 'wrong');
     put(t);
   }
   function seat(t, k) {
     if (t.slot !== null) slots[t.slot] = null;
     slots[k] = t; t.slot = k;
     t.x = slotPos[k].x; t.y = slotPos[k].y;
-    t.node.classList.remove('held', 'hand', 'shake');
+    fit(t, slotPos[k].w);
+    t.node.classList.remove('held', 'hand', 'shake', 'hint');
     t.node.classList.add('placed');
     put(t);
   }
+  /** 放進第 k 格：對的鎖住變綠色，錯的變紅色再飛回去 */
   function place(t, k) {
-    const old = slots[k];
-    if (old && old !== t) home(old);
-    seat(t, k);
-    Kid.sound.play('pick');
-    if (slots.every(Boolean)) check();
+    clearHover();
+    if (!free(k)) { home(t); return; }               // 格子有人了：回原位，不算錯
+    if (possible().some((a) => a[k] === t.text)) {
+      seat(t, k);
+      t.node.classList.add('right');
+      slotNodes[k].classList.add('ok');
+      ui.msg.hidden = true;
+      if (slots.every(Boolean)) { done(); return; }
+      Kid.sound.play('pick');
+      showHint();
+      return;
+    }
+    // 放錯：先停在格子上（紅色），一下子再飛回原位
+    tries += 1;
+    if (tries === 1) mistakes.push({ q: `排成通順的句子：${Kid.shuffle(q.answer).join('／')}`, a: q.note });
+    Kid.sound.play('wrong');
+    t.busy = true;
+    t.x = slotPos[k].x; t.y = slotPos[k].y;
+    fit(t, slotPos[k].w);
+    t.node.classList.remove('held', 'hand');
+    t.node.classList.add('wrong');
+    put(t);
+    slotNodes[k].classList.add('bad');
+    ui.say('bad', '不是這一格喔，再想想！');
+    const asked = q;
+    setTimeout(() => {
+      slotNodes[k]?.classList.remove('bad');
+      if (q !== asked || state !== 'play') return;
+      t.busy = false;
+      if (!ui.msg.classList.contains('good')) ui.msg.hidden = true;
+      t.node.classList.add('shake');
+      home(t);
+      showHint();
+    }, BOUNCE_MS);
+  }
+  /** 錯了 3 次以上：最左邊的空格該放的語詞閃爍 */
+  function showHint() {
+    for (const t of toks) t.node.classList.remove('hint');
+    if (tries < HINT_AFTER || state !== 'play') return;
+    const k = slots.findIndex((s) => !s);
+    const a = possible()[0];
+    if (k < 0 || !a) return;
+    const t = toks.find((x) => x.slot === null && !x.busy && x.text === a[k]);
+    t?.node.classList.add('hint');
   }
 
   function freeze(cls) {
     state = 'pause';
     held = null; drag = null;
     clearHover();
-    for (const t of toks) { t.node.disabled = true; t.node.classList.remove('held', 'hand'); if (cls) t.node.classList.add(cls); }
+    setAim(null);
+    for (const t of toks) { t.node.disabled = true; t.node.classList.remove('held', 'hand', 'hint', 'wrong'); if (cls) t.node.classList.add(cls); }
+  }
+  function done() {
+    if (tries === 0) correct += 1;
+    freeze('right');
+    Kid.sound.play('right');
+    ui.say('good', tries === 0 ? '排對了！🎉' : '完成了！👍', q.note);
+    Kid.speak(q.note, 'zh-TW', 0.9);
+    pauseUntil = performance.now() + 3200;
   }
   function reveal(title) {
-    for (const t of toks) home(t);
-    const free = [...toks];
-    q.answer.forEach((text, k) => seat(free.splice(free.findIndex((t) => t.text === text), 1)[0], k));
+    const a = possible()[0] || q.answer;
+    for (const t of toks) { t.busy = false; home(t); }
+    for (const n of slotNodes) n.classList.remove('ok', 'bad', 'hot');
+    const rest = [...toks];
+    a.forEach((text, k) => seat(rest.splice(rest.findIndex((t) => t.text === text), 1)[0], k));
     freeze('reveal');
-    ui.say('bad', title, q.note);
+    ui.say('bad', title, a.join(''));
     Kid.speak(q.note, 'zh-TW', 0.9);
     pauseUntil = performance.now() + 5000;
   }
-  function check() {
-    const got = slots.map((t) => t.text);
-    const answers = [q.answer, ...(q.alts || [])];
-    if (answers.some((a) => a.join('|') === got.join('|'))) {
-      if (tries === 0) correct += 1;
-      freeze('right');
-      Kid.sound.play('right');
-      ui.say('good', '排對了！🎉', q.note);
-      Kid.speak(q.note, 'zh-TW', 0.9);
-      pauseUntil = performance.now() + 3200;
-      return;
-    }
-    tries += 1;
-    Kid.sound.play('wrong');
-    if (tries === 1) mistakes.push({ q: `排成通順的句子：${Kid.shuffle(q.answer).join('／')}`, a: q.note });
-    if (tries >= 2) { reveal('正確的順序在上面，念一遍吧！'); return; }
-    // 跟最接近的那個答案比：排對的留著，排錯的退回去
-    const score = (a) => a.filter((text, k) => text === got[k]).length;
-    const best = answers.reduce((a, b) => (score(b) > score(a) ? b : a));
-    for (const t of [...slots]) {
-      if (t.text !== best[t.slot]) { t.node.classList.add('shake'); home(t); }
-    }
-    ui.say('bad', '差一點！排對的幫你留著，再試一次');
-  }
 
+  const movable = (t) => state === 'play' && t.slot === null && !t.busy;
   function makeTok(text, spot) {
-    const t = { text, home: spot, x: spot.x, y: spot.y, slot: null, node: null };
+    const t = { text, home: spot, x: spot.x, y: spot.y, slot: null, busy: false, node: null };
     const size = text.length <= 2 ? 's1' : text.length <= 3 ? 's2' : text.length <= 4 ? 's3' : 's4';
     const node = t.node = el('button', { class: `tok-card ${size}`, type: 'button', text });
     node.style.width = `${spot.w * 92}%`;
     put(t);
     node.addEventListener('pointerdown', (e) => {
-      if (state !== 'play' || held === t) return;
+      if (!movable(t) || held === t) return;
       drag = { t, x0: e.clientX, y0: e.clientY, moved: false };
       try { node.setPointerCapture(e.pointerId); } catch (err) { /* 沒關係 */ }
     });
@@ -843,16 +1107,18 @@ Kid.engines.line = (host, cfg, api) => {
       t.x = (e.clientX - box.left) / box.width;
       t.y = (e.clientY - box.top) / box.height;
       put(t);
+      setHover(slotAt(t.x, t.y), performance.now());
     });
     const drop = (cancel) => {
       if (!drag || drag.t !== t) return;
       const d = drag;
       drag = null;
+      clearHover();
       if (state !== 'play') return;
       if (cancel) { home(t); return; }
-      if (!d.moved) {                               // 沒有拖，只是點一下：放進第一個空格／拿回來
-        if (t.slot !== null) home(t);
-        else { const k = slots.findIndex((s) => !s); if (k >= 0) place(t, k); }
+      if (!d.moved) {                               // 沒有拖，只是點一下：放進第一個空格
+        const k = slots.findIndex((s, j) => !s && free(j));
+        if (k >= 0) place(t, k);
         return;
       }
       const k = slotAt(t.x, t.y);
@@ -867,13 +1133,13 @@ Kid.engines.line = (host, cfg, api) => {
     i += 1;
     if (i >= qs.length) { ended = true; api.finish({ correct, total: qs.length, mistakes }); return; }
     q = qs[i];
-    tries = 0; held = null; drag = null; hover = -1;
+    tries = 0; held = null; drag = null; hover = -1; aim = null;
     api.progress(i, qs.length);
     ui.label.textContent = q.label || '';
     ui.prompt.textContent = '把語詞排成一句話';
     ui.msg.hidden = true;
     const n = q.answer.length;
-    slotPos = spots(n, n <= 5 ? [0.34] : [0.3, 0.45]);
+    slotPos = slotSpots(n);
     slots = slotPos.map(() => null);
     slotNodes = slotPos.map((s) => {
       const node = el('div', { class: 'slot-box' });
@@ -884,69 +1150,123 @@ Kid.engines.line = (host, cfg, api) => {
     });
     let order = Kid.shuffle(q.answer);
     for (let k = 0; k < 8 && n > 1 && order.join('|') === q.answer.join('|'); k++) order = Kid.shuffle(q.answer);
-    const homes = spots(n, n <= 5 ? [0.66] : [0.63, 0.78]);
+    const homes = homeSpots(n);
     toks = order.map((text, k) => makeTok(text, homes[k]));
     field.replaceChildren(...slotNodes, ...toks.map((t) => t.node));
     state = 'play';
     t0 = performance.now();
   }
 
-  /** 哪一個語詞被手碰到 */
+  /** 哪一個還沒放的語詞在這些點下面（舞台座標） */
   function under(pts, stage) {
     const box = stage.node.getBoundingClientRect();
     return toks.find((t) => {
+      if (!movable(t) || t === held) return false;
       const r = t.node.getBoundingClientRect();
       return pts.some((p) => {
         const x = box.left + p.x * box.width, y = box.top + p.y * box.height;
-        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
       });
     }) || null;
   }
+  function follow(p) {
+    held.x = Math.max(0.06, Math.min(0.94, p.x));
+    held.y = Math.max(0.12, Math.min(0.92, p.y));
+    put(held);
+  }
+
+  /** 用手掌玩（有手部辨識）：握拳抓、張開放 */
+  function palmFrame(palms, now, dt, stage) {
+    if (!held) {
+      clearHover();
+      let target = null;
+      for (const h of palms) {
+        const t = under([h], stage);
+        if (!t) continue;
+        if (h.closed && now - h.closedAt < GRAB_WINDOW) {
+          held = t; heldBy = h.id; lost = 0;
+          lift(t, true);
+          Kid.sound.play('flip');
+          follow(h);
+          return;
+        }
+        if (!h.closed) target = t;                  // 張開的手停在語詞上：亮起來，告訴他可以握拳了
+      }
+      setAim(target);
+      return;
+    }
+    const h = palms.find((p) => p.id === heldBy);
+    if (!h) {                                       // 手不見了：等一下，還是不見就放回去
+      lost += dt;
+      if (lost > 800) { const t = held; held = null; clearHover(); home(t); }
+      return;
+    }
+    lost = 0;
+    follow(h);
+    const k = slotAt(held.x, held.y);
+    setHover(k, now);
+    if (!h.closed) {                                // 張開手：放下
+      const t = held;
+      held = null;
+      if (k >= 0) place(t, k); else { clearHover(); home(t); }
+    }
+  }
+
+  /** 沒有手部辨識（只有手腕）：碰一下抓起來、在格子上停一下放下 */
+  function wristFrame(pts, now, dt, stage) {
+    if (!held) {
+      const t = grab(under(pts, stage), now);
+      if (t) { held = t; heldAt = { x: t.x, y: t.y }; lost = 0; lift(t, true); Kid.sound.play('flip'); }
+      return;
+    }
+    let best = null, bestD = 0.32;
+    for (const p of pts) {
+      const d = Math.hypot((p.x - heldAt.x) * Kid.pose.aspect, p.y - heldAt.y);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best) {
+      lost += dt;
+      if (lost > 800) { const t = held; held = null; clearHover(); home(t); }
+      return;
+    }
+    lost = 0;
+    heldAt = best;
+    follow(best);
+    const k = slotAt(held.x, held.y);
+    setHover(k, now);
+    if (hover >= 0) {
+      const p = Math.min(1, (now - hoverSince) / DROP_MS);
+      slotNodes[hover].style.setProperty('--p', p);
+      if (p >= 1) { const t = held, kk = hover; held = null; clearHover(); place(t, kk); }
+    }
+  }
+
+  function idle(stage, people, hands, view) {
+    if (handMode()) drawPalms(stage, track(hands, performance.now()));
+    else drawHands(stage, people, hands, view);
+  }
 
   Kid.body.game(host, {
-    title: cfg.title, tip: cfg.tip || NEAR + '碰一下語詞它就會黏在手上，帶到上面的格子放下。', optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
-    start(stage) { stageNode = stage.node; stage.overlay.append(field, ui.top, ui.msg); next(); },
+    title: cfg.title,
+    tip: cfg.tip || '坐或站在鏡頭前面，把手舉到鏡頭看得到的地方。🖐️ 張開手移到語詞上，✊ 握拳抓起來，移到上面的格子再張開手放下。',
+    optional: true, extra: 'arcade', intro: ui.intro, idle,
+    start(stage) { stageNode = stage.node; stage.overlay.append(field, ui.top, ui.msg, hint); next(); },
     frame({ now, dt, people, hands, view, stage }) {
-      drawHands(stage, people, hands, view);
+      const palms = handMode() ? track(hands, now) : null;
+      if (palms) drawPalms(stage, palms); else drawHands(stage, people, hands, view);
+      hint.hidden = !palms || !ui.msg.hidden || state !== 'play';
       if (ended) return;
       if (state === 'pause') { if (now >= pauseUntil) next(); return; }
       if (state !== 'play') return;
       if (now - t0 > (cfg.timeout || 120) * 1000) {
         if (!tries) mistakes.push({ q: `排成通順的句子：${Kid.shuffle(q.answer).join('／')}`, a: q.note });
-        tries = 2;
-        reveal('時間到！正確的順序在上面');
+        tries = HINT_AFTER;
+        reveal('時間到！正確的順序在上面，念一遍吧！');
         return;
       }
       if (drag) return;                             // 正在用滑鼠拖
-      const pts = handPoints(people, hands, -1);  // 這個遊戲下面也有東西要拿，手不用舉過屁股
-      if (!held) {
-        const t = grab(under(pts, stage), now);
-        if (t) { held = t; heldAt = { x: t.x, y: t.y }; lost = 0; lift(t, true); Kid.sound.play('flip'); }
-        return;
-      }
-      // 抓著的語詞跟著「離它最近的那隻手」走
-      let best = null, bestD = 0.32;
-      for (const p of pts) {
-        const d = Math.hypot((p.x - heldAt.x) * Kid.pose.aspect, p.y - heldAt.y);
-        if (d < bestD) { bestD = d; best = p; }
-      }
-      if (!best) {
-        lost += dt;
-        if (lost > 800) { const t = held; held = null; clearHover(); home(t); }
-        return;
-      }
-      lost = 0;
-      heldAt = best;
-      held.x = Math.max(0.06, Math.min(0.94, best.x));
-      held.y = Math.max(0.12, Math.min(0.9, best.y));
-      put(held);
-      const k = slotAt(held.x, held.y);
-      if (k !== hover) { clearHover(); hover = k; hoverSince = now; }
-      if (k >= 0) {
-        const p = Math.min(1, (now - hoverSince) / DROP_MS);
-        slotNodes[k].style.setProperty('--p', p);
-        if (p >= 1) { const t = held; held = null; clearHover(); place(t, k); }
-      }
+      if (palms) palmFrame(palms, now, dt, stage);
+      else wristFrame(handPoints(people, hands, -1), now, dt, stage);   // 這個遊戲下面也有東西要拿，手不用舉過屁股
     },
   });
 };

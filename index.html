@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>國英數遊樂園</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
+<link rel="icon" href="assets/emoji/2b50.svg">
 <link rel="stylesheet" href="common/style.css">
 </head>
 <body>
@@ -31,14 +31,21 @@
 
 <!-- 直接用滑鼠點兩下 index.html 就能玩，所以這裡用一般的 script（不用 module、不用伺服器） -->
 <script src="common/core.js"></script>
+<!-- emoji 換成圖檔：Twemoji 清單、「我的圖案」檔名、手動對照表 → 替換程式（要放在其他遊戲檔前面） -->
+<script src="assets/emoji/list.js"></script>
+<script src="assets/emoji/names.js"></script>
+<script src="assets/icons/map.js"></script>
+<script src="common/emoji.js"></script>
 <script src="common/engines.js"></script>
 <script src="common/motion.js"></script>
 <script src="common/body.js"></script>
 <script src="common/arcade.js"></script>
+<script src="common/tower.js"></script>
 <script src="common/voice.js"></script>
 <script src="common/robot.js"></script>
 <script src="common/chat.js"></script>
 <script src="games/chinese.js"></script>
+<script src="games/chinese-tower.js"></script>
 <script src="games/english.js"></script>
 <script src="games/math.js"></script>
 <script src="games/pe.js"></script>

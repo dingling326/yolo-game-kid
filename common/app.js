@@ -33,7 +33,7 @@ function home() {
   frame('', [{ text: '國英數遊樂園' }],
     el('section', { class: 'hero' },
       el('h1', { text: '今天想玩哪一科？' }),
-      el('p', { text: `國英數各有 3 個遊戲，分低、中、高年級；體育用身體玩，分運動強度。已經拿到 ${Kid.progress.total()} / ${max} 顆星星！` })),
+      el('p', { text: `國英數各有好幾個遊戲，分低、中、高年級；體育用身體玩，分運動強度。已經拿到 ${Kid.progress.total()} / ${max} 顆星星！` })),
     el('div', { class: 'subjects' }, ...Kid.SUBJECTS.map((s) => {
       const games = Kid.games.filter((g) => g.subject === s.id);
       const stars = games.reduce((sum, g) => sum + Kid.levelsOf(s.id).reduce((a, l) => a + Kid.progress.get(g.id, l.id), 0), 0);
