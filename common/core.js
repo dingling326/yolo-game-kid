@@ -65,6 +65,10 @@ Kid.el = (tag, attrs = {}, ...children) => {
   return node;
 };
 
+/** 考讀音的題目（plain）：只有「」裡被考的字不加注音，題目其他的字照常有注音。回傳可以放進 append() 的東西 */
+Kid.quotePlain = (text) => String(text).split(/(「[^」]*」)/).filter(Boolean)
+  .map((part) => (part.startsWith('「') ? Kid.el('span', { class: 'plain-han', text: part }) : part));
+
 // ---------------------------------------------------------------- 存檔（存在這台電腦的瀏覽器裡）
 const PREFIX = 'kid-park.';
 Kid.store = {
@@ -152,6 +156,21 @@ Kid.speak = (text, lang = 'en-US', rate = 0.85, force = false) => {
   } catch (e) {
     return false;
   }
+};
+/** 讓題目永遠排成一排：太長就把字縮小到剛好放得下，不換行。字改了（包括加上注音）或視窗大小改了，會自己重算。
+ *  room：題目框最寬可以佔畫面的幾成（題目框的外面一層是舞台） */
+Kid.oneLine = (node, room = 0.94) => {
+  const fit = () => {
+    const stage = node.parentElement?.parentElement;
+    if (!node.isConnected || !stage) return;
+    node.style.fontSize = '';
+    const max = stage.clientWidth * room - 60;              // 扣掉題目框左右的留白
+    const w = node.scrollWidth;
+    if (max > 0 && w > max) node.style.fontSize = `${(parseFloat(getComputedStyle(node).fontSize) * max) / w}px`;
+  };
+  new MutationObserver(fit).observe(node, { childList: true, characterData: true, subtree: true });
+  addEventListener('resize', fit);
+  return fit;
 };
 Kid.hush = () => { try { window.speechSynthesis?.cancel(); } catch (e) { /* 沒關係 */ } };
 // 有些瀏覽器要先問一次，語音清單才會準備好

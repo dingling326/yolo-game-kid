@@ -125,6 +125,7 @@ function hud(list = [], fallback = '') {
   const label = el('div', { class: 'arc-label', hidden: !!intro });
   const prompt = el('div', { class: 'arc-prompt' });
   const top = el('div', { class: 'arc-top' }, label, prompt);
+  Kid.oneLine(prompt);                                     // 題目一排顯示，太長就自動縮小
   const msg = el('div', { class: 'arc-msg', hidden: true });
   return {
     top, msg, label, prompt, intro,
@@ -237,9 +238,7 @@ Kid.engines.sides = (host, cfg, api) => {
     q = qs[i];
     api.progress(i, qs.length);
     ui.label.textContent = q.label || '';
-    ui.prompt.textContent = q.prompt;
-    ui.prompt.classList.toggle('long', q.prompt.length > 9);
-    ui.prompt.classList.toggle('plain-han', !!q.plain);      // 看注音就知道答案的題目：不加注音
+    ui.prompt.replaceChildren(...(q.plain ? Kid.quotePlain(q.prompt) : [q.prompt]));      // 考讀音：只有「」裡的字不加注音
     ui.msg.hidden = true;
     for (const side of ['left', 'right']) {
       const node = sides[side];
@@ -649,18 +648,7 @@ const MALLET_WIND = 25;       // 手停在字卡上：再往後舉多少（越�
 const STRIKE_MS = 380;        // 敲一下的動畫多長
 const SHARDS = 8;             // 答對的字卡碎成幾塊
 
-// 指指看（cfg.point）：不用槌子，選了答案之後出現一隻手指著選的那顆字卡。
-// 畫法（viewBox 0～120 × 0～80）：手朝右指，指尖在 (118, 27)。字卡在畫面右半邊時把手左右翻過來，從右邊指過去。
-const POINTER_SVG = `<svg viewBox="0 0 120 80" aria-hidden="true">
-  <rect x="3" y="18" width="22" height="48" rx="6" fill="#4a90d9" stroke="#2b5d8f" stroke-width="3"/>
-  <rect x="20" y="16" width="50" height="52" rx="18" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <rect x="50" y="37" width="25" height="11" rx="5.5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <rect x="50" y="47" width="23" height="11" rx="5.5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <rect x="48" y="57" width="20" height="10" rx="5" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <rect x="48" y="18" width="70" height="18" rx="9" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <rect x="28" y="28" width="32" height="12" rx="6" fill="#ffd3a8" stroke="#b9794a" stroke-width="3"/>
-  <ellipse cx="108" cy="23" rx="5" ry="2.5" fill="#fff" opacity=".6"/></svg>`;
-const POINT_WRONG_MS = 1100;  // 選錯：手指多久就收起來
+// 指指看（cfg.point）：不用槌子，手指停在字卡上就是選它；選的字卡跳一下（答對變綠、選錯變紅）。
 
 Kid.engines.whack = (host, cfg, api) => {
   const qs = cfg.questions;
@@ -669,30 +657,9 @@ Kid.engines.whack = (host, cfg, api) => {
   const field = el('div', { class: 'arc-field' });
   const mallet = el('div', { class: 'mallet', hidden: true });
   mallet.innerHTML = MALLET_SVG;
-  const pointer = el('div', { class: 'pointer-hand', hidden: true });
-  pointer.innerHTML = POINTER_SVG;
   const hold = dwell();
   let i = -1, q = null, balls = [], left = 0, wrongs = 0, correct = 0, state = 'idle', pauseUntil = 0, ended = false, t0 = 0;
-  let strikeUntil = 0, pointTok = 0;
-
-  /** 指指看：手出現在字卡旁邊、指著它，戳兩下；ms 有給就過一下收起來 */
-  function pointAt(ball, ms) {
-    const fr = field.getBoundingClientRect(), r = ball.node.getBoundingClientRect();
-    const W = Math.max(70, r.height * 1.5), H = (W * 80) / 120;
-    const fromRight = r.left + r.width / 2 - fr.left > fr.width / 2;      // 字卡在右半邊：手從右邊指
-    pointer.style.width = `${W}px`;
-    pointer.style.height = `${H}px`;
-    pointer.style.left = `${fromRight ? r.right - fr.left - W * (2 / 120) : r.left - fr.left - W * (118 / 120)}px`;
-    pointer.style.top = `${r.top - fr.top + r.height / 2 - H * (27 / 80)}px`;
-    pointer.classList.toggle('flip', fromRight);
-    pointer.classList.remove('poke');
-    pointer.hidden = false;
-    void pointer.offsetWidth;                        // 重新播放戳一戳的動畫
-    pointer.classList.add('poke');
-    const tok = ++pointTok;
-    if (ms) api.later(() => { if (tok === pointTok) pointer.hidden = true; }, ms);
-  }
-  const hidePointer = () => { pointTok += 1; pointer.hidden = true; };
+  let strikeUntil = 0;
 
   /** 把槌子放到這顆字卡旁邊、轉到 angle 度（0 是敲到） */
   function aimAt(ball, angle) {
@@ -765,12 +732,10 @@ Kid.engines.whack = (host, cfg, api) => {
     left = q.answers.length; wrongs = 0;
     api.progress(i, qs.length);
     ui.label.textContent = q.label;
-    ui.prompt.textContent = q.prompt;
+    ui.prompt.replaceChildren(...(q.plain ? Kid.quotePlain(q.prompt) : [q.prompt]));      // 考讀音：只有「」裡的字不加注音
     ui.prompt.classList.toggle('emoji', !!q.emoji);
-    ui.prompt.classList.toggle('plain-han', !!q.plain);      // 看注音就知道答案的題目：字卡不加注音
-    field.classList.toggle('plain-han', !!q.plain);
+    field.classList.toggle('plain-han', !!q.plain);          // 看注音就知道答案：字卡不加注音
     ui.msg.hidden = true;
-    hidePointer();
     again.hidden = !q.say;
     balls = q.cards.map((c) => makeBall(c, 0.5, 0.5, (b) => tap(b), cfg.wide));
     for (const b of balls) b.node.classList.add('mole');
@@ -796,7 +761,6 @@ Kid.engines.whack = (host, cfg, api) => {
     } else {
       if (!wrongs) mistakes.push({ q: q.review || q.prompt, a: q.answers.join('、'), explain: q.explain });
       Kid.sound.play('wrong');
-      if (cfg.point) { const ans = balls.find((b) => q.answers.includes(b.text)); if (ans) pointAt(ans); }   // 時間到：手指出正確答案
       ui.say('bad', `時間到！答案是「${q.answers.join('、')}」`, q.explain);
     }
     if (q.after) api.later(() => Kid.speak(q.after, q.lang || 'en-US', 0.8), 500);      // 答完唸一次，順便學發音
@@ -806,13 +770,12 @@ Kid.engines.whack = (host, cfg, api) => {
   function tap(ball) {
     if (state !== 'play' || ball.node.disabled) return;
     const ok = q.answers.includes(ball.text);
-    if (cfg.point) pointAt(ball, ok ? 0 : POINT_WRONG_MS);       // 指指看：手指著選的字卡（答對就一直指著）
-    else swing(ball);
+    if (!cfg.point) swing(ball);                             // 打地鼠：槌子敲下去；指指看不用槌子
     if (ok) {
       ball.node.classList.remove('hint');
       ball.node.classList.add('right');
       ball.node.disabled = true;
-      if (cfg.point) ball.node.classList.add('picked');
+      if (cfg.point) ball.node.classList.add('picked');      // 指指看：答對的字卡跳一下
       else smash(ball);
       left -= 1;
       if (left <= 0) { settle(true); return; }
@@ -831,7 +794,7 @@ Kid.engines.whack = (host, cfg, api) => {
 
   Kid.body.game(host, {
     title: cfg.title, tip: cfg.tip || NEAR, optional: true, extra: 'arcade', intro: ui.intro, idle: drawHands,
-    start(stage) { stage.overlay.append(field, ui.top, ui.msg, cfg.point ? pointer : mallet); next(); },
+    start(stage) { stage.overlay.append(field, ui.top, ui.msg, ...(cfg.point ? [] : [mallet])); next(); },
     frame({ now, people, hands, view, stage }) {
       drawHands(stage, people, hands, view);
       const striking = now < strikeUntil;
@@ -868,15 +831,17 @@ const DROP_MS = 400;          // 沒有手部辨識：在格子上停多久放�
 const BOUNCE_MS = 600;        // 放錯的語詞停在格子上多久再飛回去
 const FIST_MS = 150;          // 握拳要維持多久才算「抓」
 const OPEN_MS = 200;          // 張開要維持多久才算「放」（偶爾認錯一兩格畫面不會掉）
+const JITTER = 0.03;          // 手在這個範圍裡晃不算有動（沒在用的手也會微微晃）
+const MATCH_DIST = 0.3;       // 這一格的手離上一格的手多遠以內，算同一隻手
 const GRAB_WINDOW = 450;      // 握拳之後這麼久之內碰到語詞都算抓到（先握拳再移過去也可以）
 const HINT_AFTER = 3;         // 同一題錯幾次開始提示
 
 /** 手掌：手部辨識每隻手的手掌中心（手腕＋四根指根的平均），加上平滑、握拳／張開的判斷。
- *  回傳每一格的手 [{ id, x, y, closed, closedAt }]，x、y 是舞台座標 0～1 */
+ *  回傳每一格的手 [{ id, x, y, closed, closedAt, fist, travel }]，x、y 是舞台座標 0～1；travel：最近動了多少 */
 function palmTracker() {
   let tracks = [], nextId = 1;
   return (hands, now) => {
-    const seen = new Set();
+    const seen = new Set(), found = [];
     for (const h of hands) {
       const kp = h.kp;
       if (!kp || kp.length < 21) continue;
@@ -885,32 +850,47 @@ function palmTracker() {
       const cy = ids.reduce((s, i) => s + kp[i][1], 0) / ids.length;
       const p = Kid.body.toStage(1 - cx, cy);
       const four = (h.fingers || []).slice(1);                     // 食指～小指
-      const fist = four.length === 4 && four.every((f) => !f);
-      const open = four.filter(Boolean).length >= 3;
-      // 跟上一格最近的那隻手配對（同一隻手才會平滑、記得有沒有握拳）
-      let tr = null, best = 0.22;
-      for (const t of tracks) {
-        if (seen.has(t)) continue;
-        const d = Math.hypot((t.x - p.x) * (Kid.pose.aspect || 4 / 3), t.y - p.y);
-        if (d < best) { best = d; tr = t; }
-      }
+      found.push({ p, side: h.side, fist: four.length === 4 && four.every((f) => !f), open: four.filter(Boolean).length >= 3 });
+    }
+    // 跟上一格的手配對（同一隻手才會平滑、記得有沒有握拳）：
+    // 兩隻手都在的時候，不是一隻一隻挑最近的（會配反），而是所有配法裡先配距離最近的那一對；左右手不一樣的扣分
+    const aspect = Kid.pose.aspect || 4 / 3;
+    const pairs = [];
+    found.forEach((f, fi) => tracks.forEach((t) => {
+      const d = Math.hypot((t.x - f.p.x) * aspect, t.y - f.p.y) + (t.side && f.side && t.side !== f.side ? 0.08 : 0);
+      if (d < MATCH_DIST) pairs.push({ f, fi, t, d });
+    }));
+    pairs.sort((a, b) => a.d - b.d);
+    const match = new Map();
+    for (const pr of pairs) if (!match.has(pr.fi) && !seen.has(pr.t)) { match.set(pr.fi, pr.t); seen.add(pr.t); }
+    found.forEach((f, fi) => {
+      const { p, fist, open } = f;
+      let tr = match.get(fi);
       if (!tr) {
-        tr = { id: nextId++, x: p.x, y: p.y, closed: false, closedAt: 0, fistT: 0, openT: 0, at: now };
+        tr = { id: nextId++, x: p.x, y: p.y, closed: false, closedAt: 0, fistT: 0, openT: 0, at: now, travel: 0 };
         tracks.push(tr);
       }
+      tr.side = f.side;
+      tr.fist = fist;
       const dt = Math.min(200, now - tr.at);
       // 平滑：手動得快就跟得快，手幾乎不動就壓住抖動
       const move = Math.hypot(p.x - tr.x, p.y - tr.y);
       const a = Math.min(0.85, 0.3 + move * 6);
       tr.x += (p.x - tr.x) * a;
       tr.y += (p.y - tr.y) * a;
+      // 最近動了多少（2 秒前的慢慢忘掉）：兩隻手都在的時候，用來分哪一隻是正在玩的手。
+      // 手離上次記下的位置超過 JITTER 才算動了一次（再從新的位置算起）：慢慢移也會累積，原地小小的晃不算
+      tr.travel *= Math.exp(-dt / 2000);
+      if (tr.rx === undefined) { tr.rx = p.x; tr.ry = p.y; }
+      const moved = Math.hypot((p.x - tr.rx) * aspect, p.y - tr.ry);
+      if (moved > JITTER) { tr.travel += moved; tr.rx = p.x; tr.ry = p.y; }
       if (fist) { tr.openT = 0; tr.fistT += dt; if (!tr.closed && tr.fistT >= FIST_MS) { tr.closed = true; tr.closedAt = now; } }
       else if (open) { tr.fistT = 0; tr.openT += dt; if (tr.closed && tr.openT >= OPEN_MS) tr.closed = false; }
       tr.at = now;
       seen.add(tr);
-    }
-    tracks = tracks.filter((t) => seen.has(t) || now - t.at < 300);      // 短暫看不到手：先留著
-    return tracks;
+    });
+    tracks = tracks.filter((t) => seen.has(t) || now - t.at < 500);      // 短暫看不到手（握拳的時候常常這樣）：先留著
+    return tracks.filter((t) => t.at === now);
   };
 }
 
@@ -1177,28 +1157,50 @@ Kid.engines.line = (host, cfg, api) => {
 
   /** 用手掌玩（有手部辨識）：握拳抓、張開放 */
   function palmFrame(palms, now, dt, stage) {
+    // 兩隻手都在：只有最近動得最多的那隻（正在玩的手）可以抓，兩隻都沒動就先不抓。沒在用的手常常半握著放在字卡旁邊，
+    // 一下認成握拳、一下認成張開，不擋掉的話會一直把字卡抓走，正在玩的手就抓不到了
+    const active = (h) => palms.length < 2 || (h.travel > 0 && palms.every((p) => p === h || h.travel >= p.travel));
+    const grabbing = (h) => h.closed && now - h.closedAt < GRAB_WINDOW && active(h);
+    const take = (t, h) => {
+      held = t; heldBy = h.id; lost = 0;
+      lift(t, true);
+      Kid.sound.play('flip');
+      follow(h);
+    };
     if (!held) {
       clearHover();
       let target = null;
       for (const h of palms) {
         const t = under([h], stage);
         if (!t) continue;
-        if (h.closed && now - h.closedAt < GRAB_WINDOW) {
-          held = t; heldBy = h.id; lost = 0;
-          lift(t, true);
-          Kid.sound.play('flip');
-          follow(h);
-          return;
-        }
-        if (!h.closed) target = t;                  // 張開的手停在語詞上：亮起來，告訴他可以握拳了
+        if (grabbing(h)) { take(t, h); return; }
+        if (!h.closed && active(h)) target = t;     // 張開的手停在語詞上：亮起來，告訴他可以握拳了
       }
       setAim(target);
       return;
     }
-    const h = palms.find((p) => p.id === heldBy);
+    // 拿著語詞的不是正在玩的手：正在玩的手一握拳，就交給它（握在這張上面就接手，握在別張上面就換那張）
+    for (const p of palms) {
+      if (p.id === heldBy || !grabbing(p)) continue;
+      const aspect = Kid.pose.aspect || 4 / 3;
+      if (Math.hypot((p.x - held.x) * aspect, p.y - held.y) < 0.12) { heldBy = p.id; lost = 0; break; }
+      const t = under([p], stage);
+      if (t) { const old = held; held = null; clearHover(); home(old); take(t, p); return; }
+    }
+    let h = palms.find((p) => p.id === heldBy);
+    if (!h) {
+      // 抓著的手被認成另一隻（或一下子沒認到又出現）：交給語詞旁邊最近、沒有張開的手，當作它還握著，接著拖
+      const aspect = Kid.pose.aspect || 4 / 3;
+      let best = 0.25;
+      for (const p of palms) {
+        const d = Math.hypot((p.x - held.x) * aspect, p.y - held.y);
+        if (d < best && (p.closed || p.fist)) { best = d; h = p; }
+      }
+      if (h) { heldBy = h.id; h.closed = true; h.openT = 0; }
+    }
     if (!h) {                                       // 手不見了：等一下，還是不見就放回去
       lost += dt;
-      if (lost > 800) { const t = held; held = null; clearHover(); home(t); }
+      if (lost > 1200) { const t = held; held = null; clearHover(); home(t); }
       return;
     }
     lost = 0;
